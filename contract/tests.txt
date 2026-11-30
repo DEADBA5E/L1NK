@@ -174,6 +174,10 @@ github.com/DEADBA5E/L1NK/nfs
       remove
       setattr
       write
+github.com/DEADBA5E/L1NK/oracle_test
+  TestRekordbox [slow]
+    Probe
+      player1
 github.com/DEADBA5E/L1NK_test
   TestAnnouncer
     LoadTrack
