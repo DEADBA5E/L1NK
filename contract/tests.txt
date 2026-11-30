@@ -16,6 +16,51 @@ github.com/DEADBA5E/L1NK/dbserver_test
       menu
       setup
       unknown
+github.com/DEADBA5E/L1NK/masterdb
+  TestDecrypt
+    pages
+      committed
+      no-wal
+      old-salt
+      uncommitted
+    reject
+      key
+      tampered
+  TestLibrary
+    AnalysisFiles
+      missing
+      resolved
+    Cues
+      none
+      one
+    Entries
+      empty
+      set
+    Names
+      albums
+      artists
+      genres
+      keys
+    Playlists
+      Crate
+      Set
+      Smart
+    Track
+      deleted
+      missing
+    Tracks
+      One
+      Two
+  TestLive [slow]
+    Wired
+      analysis
+      file
+  TestOpen
+    close
+      temp-removed
+    reject
+      key
+      overflow
 github.com/DEADBA5E/L1NK_test
   TestDiscovery
     Devices
