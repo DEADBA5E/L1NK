@@ -1,0 +1,18 @@
+{
+  "base": "6932b4dc14986aeb87e8e97fd5d43c6fee1c4ab5",
+  "commit": "37f94074a64333327b5c51ec38fa7cfea934d202",
+  "cost_usd": 1.2169371,
+  "findings": [
+    {
+      "file": "library/generate.go",
+      "line": 113,
+      "message": "overlay still logs a \"waveforms … error\" trace line on every waveform request for a track whose failure is cached, though generation now only runs once a minute. A deck loading a broken track keeps logging the same error on each request. Trace only when generation actually ran, for example by having generated report whether it attempted generation.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The commit caches a failed waveform generation and retries it at most once a minute, where before every request re-decoded the track. The locking, eviction and retry logic are correct and tested, so the change is safe.",
+  "tree": "3c7905a5f9fdf166e7981e328cc50d3b75fdcb7b",
+  "version": 1
+}
