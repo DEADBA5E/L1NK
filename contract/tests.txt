@@ -104,6 +104,17 @@ github.com/DEADBA5E/L1NK/nfs
       setattr
       write
 github.com/DEADBA5E/L1NK_test
+  TestAnnouncer
+    Packets
+      claim
+      keepalive
+      name
+      number
+    Reply
+      garbage
+      link
+      media
+      other-player
   TestDiscovery
     Devices
       expire
