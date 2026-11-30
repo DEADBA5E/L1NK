@@ -17,6 +17,7 @@ const (
 	KeepAlive      = 1500 * time.Millisecond
 	MediaPort      = 50002
 	RekordboxSlot  = 4
+	StatusInterval = 100 * time.Millisecond
 	deviceName     = "rekordbox"
 	packetMagic    = "Qspt1WmJOL"
 	typeHello      = 0x16
@@ -25,6 +26,8 @@ const (
 	typeMediaQuery = 0x05
 	typeMediaReply = 0x06
 	typeName       = 0x11
+	typeNameQuery  = 0x10
+	typeStatus     = 0x29
 )
 
 type Announcer struct {
@@ -114,6 +117,12 @@ func (a *Announcer) namePacket() []byte {
 	return b
 }
 
+func (a *Announcer) statusPacket() []byte {
+	b := a.mediaPacket(typeStatus, 56)
+	copy(b[36:], []byte{a.Number, 0, 0, 0xc0, 0, 0x10, 0, 0, 0, 0, 0, 0, 0, 0x10, 0, 0, 0, 9, 0xff, 0})
+	return b
+}
+
 func (a *Announcer) helloPacket() []byte {
 	b := a.mediaPacket(typeHello, 48)
 	binary.BigEndian.PutUint16(b[34:], 0)
@@ -132,6 +141,8 @@ func (a *Announcer) Reply(packet []byte, from netip.Addr) (netip.Addr, []byte) {
 		return netip.AddrFrom4([4]byte(packet[36:40])), a.mediaReply()
 	case typeLinkQuery:
 		return from, a.linkInfo()
+	case typeNameQuery:
+		return from, a.namePacket()
 	}
 	return netip.Addr{}, nil
 }
@@ -148,7 +159,7 @@ func (a *Announcer) greet(conn *net.UDPConn, d Device) error {
 		return nil
 	}
 	to := net.UDPAddrFromAddrPort(netip.AddrPortFrom(d.Address, MediaPort))
-	for _, p := range [][]byte{a.helloPacket(), a.namePacket()} {
+	for _, p := range [][]byte{a.namePacket(), a.helloPacket()} {
 		if _, err := conn.WriteToUDP(p, to); err != nil {
 			return errors.Wrap(err, "announce: greet")
 		}
@@ -166,7 +177,24 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 	defer stop()
 	bcast := net.UDPAddrFromAddrPort(netip.AddrPortFrom(a.Broadcast, DiscoveryPort))
 	var d Discovery
-	errs := make(chan error, 3)
+	claimed := make(chan struct{})
+	errs := make(chan error, 4)
+	go func() {
+		to := net.UDPAddrFromAddrPort(netip.AddrPortFrom(a.Broadcast, MediaPort))
+		tick := time.NewTicker(StatusInterval)
+		defer tick.Stop()
+		for {
+			if _, err := media.WriteToUDP(a.statusPacket(), to); err != nil {
+				errs <- errors.Wrap(err, "announce: status")
+				return
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+		}
+	}()
 	go func() {
 		for n := byte(1); n <= 3; n++ {
 			if _, err := media.WriteToUDP(a.claimPacket(n), bcast); err != nil {
@@ -184,11 +212,14 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 		}
 		tick := time.NewTicker(KeepAlive)
 		defer tick.Stop()
-		for {
+		for first := true; ; first = false {
 			peers := byte(min(len(d.Devices())+1, 255))
 			if _, err := media.WriteToUDP(a.keepAlivePacket(peers), bcast); err != nil {
 				errs <- errors.Wrap(err, "announce: keepalive")
 				return
+			}
+			if first {
+				close(claimed)
 			}
 			select {
 			case <-ctx.Done():
@@ -198,6 +229,12 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 		}
 	}()
 	go func() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-claimed:
+		}
+		time.Sleep(KeepAlive)
 		for {
 			dev, err := d.Read(discovery)
 			if err != nil {
@@ -224,9 +261,15 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			if reply == nil {
 				continue
 			}
-			if _, err := media.WriteToUDP(reply, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, MediaPort))); err != nil {
-				errs <- errors.Wrap(err, "announce: media reply")
-				return
+			replies := [][]byte{reply}
+			if buf[10] == typeNameQuery {
+				replies = append(replies, a.helloPacket())
+			}
+			for _, r := range replies {
+				if _, err := media.WriteToUDP(r, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, MediaPort))); err != nil {
+					errs <- errors.Wrap(err, "announce: media reply")
+					return
+				}
 			}
 		}
 	}()

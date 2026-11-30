@@ -135,10 +135,12 @@ github.com/DEADBA5E/L1NK_test
       keepalive
       name
       number
+      status
     Reply
       garbage
       link
       media
+      name
       other-player
   TestDiscovery
     Devices
