@@ -212,7 +212,10 @@ func (c *Catalog) present(t Track) bool {
 }
 
 func (c *Catalog) fetch(ctx context.Context, s Sync, t provider.Track, out *Track) error {
-	dir := filepath.Join(c.Dir, "audio", s.Name)
+	dir := filepath.Join(c.Dir, "audio", s.Name, t.ID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return errors.Wrap(err, "catalog")
+	}
 	file, err := s.Provider.Fetch(ctx, t.ID, dir)
 	if err != nil {
 		return err
@@ -233,7 +236,7 @@ func (c *Catalog) fetch(ctx context.Context, s Sync, t provider.Track, out *Trac
 	if err != nil {
 		return errors.Wrap(err, "catalog")
 	}
-	out.Analysis, out.Audio, out.BPM, out.Cues, out.FileSize, out.FileType, out.Key = rel, "/audio/"+s.Name+"/"+filepath.Base(path), a.BPM, a.Cues, st.Size(), fileType(path), a.Key
+	out.Analysis, out.Audio, out.BPM, out.Cues, out.FileSize, out.FileType, out.Key = rel, "/audio/"+s.Name+"/"+t.ID+"/"+filepath.Base(path), a.BPM, a.Cues, st.Size(), fileType(path), a.Key
 	if out.FileType == 5 {
 		if f, err := mflac.ParseFile(path); err == nil {
 			info := f.Info

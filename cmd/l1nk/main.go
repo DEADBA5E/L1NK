@@ -33,7 +33,11 @@ func main() {
 	flag.StringVar(&cfg.Interface, "interface", "en0", "network interface the players are on")
 	flag.StringVar(&cfg.Name, "name", host, "name players show for this source")
 	flag.StringVar(&cfg.Share, "share", filepath.Join(home, masterdb.DefaultShare), "rekordbox share folder holding the analysis files")
-	support, _ := os.UserConfigDir()
+	support, err := os.UserConfigDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "l1nk:", err)
+		os.Exit(1)
+	}
 	catalogDir := flag.String("catalog", filepath.Join(support, "L1NK", "catalog"), "L1NK's own library of synced provider playlists, served instead of master.db with -sync or when set")
 	assetDir := flag.String("assets", filepath.Join(support, "L1NK", "deadbea7-assets"), "DEADBEA7 asset pack (deadbea7 assets -out) that analyzes synced tracks")
 	workers := flag.Int("workers", 4, "tracks to fetch and analyze at once while syncing")
