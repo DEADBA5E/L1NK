@@ -20,6 +20,8 @@ import (
 	mflac "github.com/mewkiz/flac"
 )
 
+const artworkTimeout = 30 * time.Second
+
 type Sync struct {
 	Analyzer Analyzer
 	Match    string
@@ -161,7 +163,9 @@ func (c *Catalog) syncTrack(ctx context.Context, s Sync, t provider.Track) (uint
 	c.mu.Unlock()
 	next := have
 	next.Album, next.Artist, next.ISRC, next.Label, next.Number, next.Title, next.Year = t.Album, t.Artist, t.ISRC, t.Label, t.Number, t.Title, t.Year
-	next.Length = int(t.Duration / time.Second)
+	if next.Length == 0 || !c.present(have) {
+		next.Length = int(t.Duration / time.Second)
+	}
 	if !c.present(have) {
 		if err := c.fetch(ctx, s, t, &next); err != nil {
 			c.forget(have)
@@ -254,6 +258,8 @@ func (c *Catalog) fetch(ctx context.Context, s Sync, t provider.Track, out *Trac
 }
 
 func (c *Catalog) artwork(ctx context.Context, provider string, t provider.Track, out *Track) error {
+	ctx, cancel := context.WithTimeout(ctx, artworkTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.Artwork, nil)
 	if err != nil {
 		return err

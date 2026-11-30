@@ -249,7 +249,7 @@ func convertedReply(replyType uint16, ext, tag string, convert func([]byte) ([]b
 		}
 		raw, ok := tags[tag]
 		if !ok {
-			return blobReply(req.Type, replyType, statusNone, nil, extra...), errors.Wrap(ErrNoTag, tag)
+			return blobReply(req.Type, replyType, statusNone, nil, extra...), nil
 		}
 		blob, err := convert(raw)
 		if err != nil {

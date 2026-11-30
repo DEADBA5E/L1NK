@@ -70,7 +70,7 @@ func main() {
 	catalogSet := len(syncs) > 0
 	flag.Visit(func(f *flag.Flag) { catalogSet = catalogSet || f.Name == "catalog" })
 	if catalogSet {
-		if *catalogDir == "" || *assetDir == "" {
+		if *catalogDir == "" || (len(syncs) > 0 && *assetDir == "") {
 			fmt.Fprintln(os.Stderr, "l1nk: no config folder for the default catalog and assets; set -catalog and -assets")
 			os.Exit(2)
 		}
