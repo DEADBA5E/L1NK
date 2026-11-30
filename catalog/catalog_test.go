@@ -26,7 +26,7 @@ func (p *fakeProvider) Fetch(_ context.Context, id, dir string) (string, error) 
 		return "", errors.New("unavailable")
 	}
 	p.fetched[id]++
-	return id + ".flac", os.WriteFile(filepath.Join(dir, id+".flac"), []byte("audio "+id), 0o644)
+	return "track.flac", os.WriteFile(filepath.Join(dir, "track.flac"), []byte("audio "+id), 0o644)
 }
 
 func (*fakeProvider) Info(context.Context) (provider.Info, error) {
@@ -128,6 +128,17 @@ func TestCatalog(t *testing.T) {
 					t.Fatalf("library %d tracks, %d playlists", tracks, playlists)
 				}
 				ts, _ := reopened.Tracks()
+				audio := map[string]bool{}
+				for _, tr := range ts {
+					b, err := os.ReadFile(tr.FolderPath)
+					if err != nil {
+						t.Fatal(err)
+					}
+					audio[string(b)] = true
+				}
+				if len(audio) != len(ts) {
+					t.Fatalf("%d tracks share %d audio files", len(ts), len(audio))
+				}
 				cues, _ := reopened.AllCues(ts[0].ID)
 				if ts[0].BPM != 11200 || ts[0].Key.Name != "Bm" || ts[0].FileType != 5 || len(cues) != 1 || cues[0].OutMsec != -1 {
 					t.Fatalf("track %+v cues %+v", ts[0], cues)

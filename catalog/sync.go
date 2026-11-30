@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -212,7 +213,8 @@ func (c *Catalog) present(t Track) bool {
 }
 
 func (c *Catalog) fetch(ctx context.Context, s Sync, t provider.Track, out *Track) error {
-	dir := filepath.Join(c.Dir, "audio", s.Name, t.ID)
+	folder := strconv.FormatUint(uint64(out.ID), 10)
+	dir := filepath.Join(c.Dir, "audio", s.Name, folder)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return errors.Wrap(err, "catalog")
 	}
@@ -228,7 +230,7 @@ func (c *Catalog) fetch(ctx context.Context, s Sync, t provider.Track, out *Trac
 	if err != nil {
 		return err
 	}
-	rel := "/anlz/" + s.Name + "/" + t.ID + "/ANLZ0000.DAT"
+	rel := "/anlz/" + s.Name + "/" + folder + "/ANLZ0000.DAT"
 	if err := writeANLZ(c.abs(rel), a.Tags); err != nil {
 		return err
 	}
@@ -236,7 +238,7 @@ func (c *Catalog) fetch(ctx context.Context, s Sync, t provider.Track, out *Trac
 	if err != nil {
 		return errors.Wrap(err, "catalog")
 	}
-	out.Analysis, out.Audio, out.BPM, out.Cues, out.FileSize, out.FileType, out.Key = rel, "/audio/"+s.Name+"/"+t.ID+"/"+filepath.Base(path), a.BPM, a.Cues, st.Size(), fileType(path), a.Key
+	out.Analysis, out.Audio, out.BPM, out.Cues, out.FileSize, out.FileType, out.Key = rel, "/audio/"+s.Name+"/"+folder+"/"+filepath.Base(path), a.BPM, a.Cues, st.Size(), fileType(path), a.Key
 	if out.FileType == 5 {
 		if f, err := mflac.ParseFile(path); err == nil {
 			info := f.Info
@@ -268,7 +270,7 @@ func (c *Catalog) artwork(ctx context.Context, provider string, t provider.Track
 	if err != nil {
 		return err
 	}
-	rel := "/artwork/" + provider + "/" + t.ID + ".jpg"
+	rel := "/artwork/" + provider + "/" + strconv.FormatUint(uint64(out.ID), 10) + ".jpg"
 	for _, p := range []string{c.abs(rel), strings.TrimSuffix(c.abs(rel), ".jpg") + "_m.jpg"} {
 		if err := os.WriteFile(p, b, 0o644); err != nil {
 			return err
