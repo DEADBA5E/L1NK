@@ -61,6 +61,48 @@ github.com/DEADBA5E/L1NK/masterdb
     reject
       key
       overflow
+github.com/DEADBA5E/L1NK/nfs
+  TestListen
+    Invalid
+      file and directory
+      no addresses
+      port
+      relative
+      root
+      unspecified
+  TestServer
+    GetAttr
+      root
+      track
+    GetPort
+      mount
+      nfs
+      nfs3
+      tcp
+    Lookup
+      ancestor
+      below file
+      etc
+      sibling
+      track
+    Mount
+      plain
+      subdirectory
+      utf16
+    Null
+      mount
+      nfs
+      portmap
+    Read
+      chunks
+      directory
+      small chunks
+      stale
+    ReadOnly
+      create
+      remove
+      setattr
+      write
 github.com/DEADBA5E/L1NK_test
   TestDiscovery
     Devices
