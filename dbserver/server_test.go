@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DEADBA5E/L1NK/dbserver"
+	"github.com/cockroachdb/errors"
 )
 
 type handler struct{}
@@ -25,6 +26,10 @@ func (handler) Handle(_ context.Context, req dbserver.Message) (dbserver.Reply, 
 		}}, nil
 	case dbserver.TypeAnlzTag:
 		return dbserver.Reply{Messages: []dbserver.Message{{Args: []dbserver.Field{dbserver.Blob([]byte("PWV5"))}, Type: 0x4f02}}}, nil
+	case dbserver.TypeBeatGrid:
+		return dbserver.Reply{Messages: []dbserver.Message{{Args: []dbserver.Field{dbserver.Number(uint32(dbserver.TypeBeatGrid)), dbserver.Number(0), dbserver.Number(0), dbserver.Blob(nil), dbserver.Number(0)}, Type: 0x4602}}}, errors.New("no grid")
+	case dbserver.TypeMetadata:
+		return dbserver.Reply{}, errors.New("no track")
 	}
 	return dbserver.Reply{}, nil
 }
@@ -172,6 +177,18 @@ func TestServer(t *testing.T) {
 				r := c.send(dbserver.TypeAnlzTag, 0x1080401, 7, 0x35565750, 0x545845)
 				if r[0].Type != 0x4f02 || string(r[0].Args[0].Blob) != "PWV5" {
 					t.Fatalf("tag reply %+v", r[0])
+				}
+			}},
+			{name: "error-reply", run: func(t *testing.T, c *client) {
+				r := c.send(dbserver.TypeBeatGrid, 0x1080401, 7)
+				if r[0].Type != 0x4602 || r[0].Arg(0) != uint32(dbserver.TypeBeatGrid) || len(r[0].Args[3].Blob) != 0 {
+					t.Fatalf("error reply %+v", r[0])
+				}
+			}},
+			{name: "error-empty", run: func(t *testing.T, c *client) {
+				r := c.send(dbserver.TypeMetadata, 0x1020401, 404)
+				if r[0].Type != dbserver.TypeAvailable || r[0].Arg(0) != uint32(dbserver.TypeMetadata) || r[0].Arg(1) != 0 {
+					t.Fatalf("error menu %+v", r[0])
 				}
 			}},
 			{name: "unknown", run: func(t *testing.T, c *client) {

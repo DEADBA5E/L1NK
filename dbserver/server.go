@@ -8,14 +8,17 @@ import (
 	"io"
 	"net"
 	"sync"
+	"time"
 	"unicode/utf16"
 
 	"github.com/cockroachdb/errors"
 )
 
 const (
-	PortQueryPort = 12523
-	portQueryName = "RemoteDBServer"
+	PortQueryPort    = 12523
+	acceptRetry      = 100 * time.Millisecond
+	portQueryName    = "RemoteDBServer"
+	portQueryTimeout = 5 * time.Second
 )
 
 type Item struct {
@@ -93,13 +96,16 @@ func (s *Server) Serve(ctx context.Context, query, db net.Listener) error {
 	accept := func(l net.Listener, handle func(net.Conn)) {
 		for {
 			c, err := l.Accept()
-			if err != nil {
+			if errors.Is(err, net.ErrClosed) || ctx.Err() != nil {
+				if c != nil {
+					_ = c.Close()
+				}
 				errs <- err
 				return
 			}
-			if ctx.Err() != nil {
-				_ = c.Close()
-				return
+			if err != nil {
+				time.Sleep(acceptRetry)
+				continue
 			}
 			wg.Go(func() {
 				defer c.Close()
@@ -109,8 +115,8 @@ func (s *Server) Serve(ctx context.Context, query, db net.Listener) error {
 			})
 		}
 	}
-	go accept(query, func(c net.Conn) { _ = answerPortQuery(c, port) })
-	go accept(db, func(c net.Conn) { _ = s.serveConn(ctx, c) })
+	wg.Go(func() { accept(query, func(c net.Conn) { _ = answerPortQuery(c, port) }) })
+	wg.Go(func() { accept(db, func(c net.Conn) { _ = s.serveConn(ctx, c) }) })
 	err := <-errs
 	if ctx.Err() != nil {
 		return nil
@@ -119,6 +125,9 @@ func (s *Server) Serve(ctx context.Context, query, db net.Listener) error {
 }
 
 func answerPortQuery(c net.Conn, port uint16) error {
+	if err := c.SetDeadline(time.Now().Add(portQueryTimeout)); err != nil {
+		return err
+	}
 	var n [4]byte
 	if _, err := io.ReadFull(c, n[:]); err != nil {
 		return err
