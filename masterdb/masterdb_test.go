@@ -98,14 +98,15 @@ var schema = []string{
 	`CREATE TABLE djmdContent (ID TEXT PRIMARY KEY, FolderPath TEXT, Title TEXT, ArtistID TEXT, AlbumID TEXT, GenreID TEXT,
 		BPM INTEGER, Length INTEGER, BitRate INTEGER, Commnt TEXT, Rating INTEGER, ReleaseYear INTEGER, RemixerID TEXT,
 		LabelID TEXT, OrgArtistID TEXT, KeyID TEXT, ColorID TEXT, ImagePath TEXT, AnalysisDataPath TEXT, FileSize INTEGER,
-		SampleRate INTEGER, DateCreated TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
+		SampleRate INTEGER, DateCreated TEXT, rb_local_deleted TINYINT(1) DEFAULT 0, created_at TEXT, FileType INTEGER,
+		TrackNo INTEGER, DJPlayCount INTEGER)`,
 	`CREATE TABLE djmdArtist (ID TEXT PRIMARY KEY, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
 	`CREATE TABLE djmdAlbum (ID TEXT PRIMARY KEY, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
 	`CREATE TABLE djmdGenre (ID TEXT PRIMARY KEY, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
 	`CREATE TABLE djmdKey (ID TEXT PRIMARY KEY, ScaleName TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
 	`CREATE TABLE djmdLabel (ID TEXT PRIMARY KEY, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
 	`CREATE TABLE djmdPlaylist (ID TEXT PRIMARY KEY, Seq INTEGER, Name TEXT, Attribute INTEGER, ParentID TEXT,
-		rb_local_deleted TINYINT(1) DEFAULT 0)`,
+		rb_local_deleted TINYINT(1) DEFAULT 0, SmartList TEXT)`,
 	`CREATE TABLE djmdSongPlaylist (ID TEXT PRIMARY KEY, PlaylistID TEXT, ContentID TEXT, TrackNo INTEGER,
 		rb_local_deleted TINYINT(1) DEFAULT 0)`,
 	`CREATE TABLE djmdCue (ID TEXT PRIMARY KEY, ContentID TEXT, InMsec INTEGER, InFrame INTEGER, InMpegFrame INTEGER,
@@ -121,14 +122,16 @@ var rows = []string{
 	`INSERT INTO djmdGenre (ID, Name) VALUES ('31', 'House'), ('32', 'Unused')`,
 	`INSERT INTO djmdKey (ID, ScaleName) VALUES ('41', 'Am'), ('42', 'C')`,
 	`INSERT INTO djmdLabel (ID, Name) VALUES ('51', 'Test Label')`,
-	`INSERT INTO djmdContent VALUES
+	`INSERT INTO djmdContent (ID, FolderPath, Title, ArtistID, AlbumID, GenreID, BPM, Length, BitRate, Commnt, Rating,
+		ReleaseYear, RemixerID, LabelID, OrgArtistID, KeyID, ColorID, ImagePath, AnalysisDataPath, FileSize, SampleRate,
+		DateCreated, rb_local_deleted) VALUES
 		('100', '/music/one.flac', 'One', '11', '21', '31', 12800, 300, 1411, 'first', 3, 2024, '12', '51', '13', '41', '2',
 			'/PIONEER/Artwork/00001/a1.jpg', '/PIONEER/USBANLZ/abc/0001/ANLZ0000.DAT', 41000000, 44100, '2025-02-03', 0),
 		('4294967295', '/music/two.mp3', 'Two', '14', NULL, NULL, 9000, 200, 320, NULL, 0, 0, NULL, NULL, NULL, '42', '', '',
 			'', 8000000, 48000, '', 0),
 		('300', '/music/gone.mp3', 'Gone', '11', NULL, '32', 0, 0, 0, NULL, 0, 0, NULL, NULL, NULL, NULL, '', '', '', 0, 0, '', 1)`,
-	`INSERT INTO djmdPlaylist VALUES ('1000', 1, 'Crate', 1, 'root', 0), ('2861732262', 1, 'Set', 0, '1000', 0),
-		('1001', 2, 'Smart', 4, 'root', 0), ('1002', 3, 'Trash', 0, 'root', 1)`,
+	`INSERT INTO djmdPlaylist (ID, Seq, Name, Attribute, ParentID, rb_local_deleted) VALUES ('1000', 1, 'Crate', 1, 'root', 0),
+		('2861732262', 1, 'Set', 0, '1000', 0), ('1001', 2, 'Smart', 4, 'root', 0), ('1002', 3, 'Trash', 0, 'root', 1)`,
 	`INSERT INTO djmdSongPlaylist VALUES ('1', '2861732262', '4294967295', 1, 0), ('2', '2861732262', '100', 2, 0),
 		('3', '2861732262', '300', 3, 0), ('4', '2861732262', '100', 4, 1)`,
 	`INSERT INTO djmdCue VALUES
@@ -139,6 +142,22 @@ var rows = []string{
 		('904', '100', 5000, 750, 0, 0, 9000, 1350, 0, 0, 0, 255, 3, 1, 'drop', '2026-07-30 18:50:00.000 +00:00', 0),
 		('905', '100', 7000, 1050, 0, 0, -1, 0, 0, 0, 3, 42, 5, 0, 'hot', '2026-07-30 18:50:01.000 +00:00', 0),
 		('906', '100', 8000, 1200, 0, 0, -1, 0, 0, 0, 4, 0, 0, 0, 'gone', '2026-07-30 18:50:02.000 +00:00', 1)`,
+	`UPDATE djmdContent SET created_at = '2026-07-29 22:27:13.538 +00:00', FileType = 5, TrackNo = 7, DJPlayCount = 2 WHERE ID = '100'`,
+	`ALTER TABLE djmdAlbum ADD COLUMN ImagePath TEXT`,
+	`UPDATE djmdAlbum SET ImagePath = '/PIONEER/Artwork/00002/b1.jpg' WHERE ID = '21'`,
+	`CREATE TABLE djmdMenuItems (ID TEXT PRIMARY KEY, Class INTEGER, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
+	`CREATE TABLE djmdCategory (ID TEXT PRIMARY KEY, MenuItemID TEXT, Seq INTEGER, Disable INTEGER,
+		rb_local_deleted TINYINT(1) DEFAULT 0)`,
+	`INSERT INTO djmdMenuItems VALUES ('2', -127, 'ARTIST', 0), ('11', -117, 'KEY', 0), ('1', -128, 'GENRE', 0)`,
+	`INSERT INTO djmdCategory VALUES ('2', '2', 1, 0, 0), ('12', '11', 4, 0, 0), ('1', '1', 0, 1, 0)`,
+	`CREATE TABLE djmdHistory (ID TEXT PRIMARY KEY, Seq INTEGER, Name TEXT, Attribute INTEGER, ParentID TEXT,
+		rb_local_deleted TINYINT(1) DEFAULT 0)`,
+	`INSERT INTO djmdHistory VALUES ('70', 1, 'HISTORY 001', 0, 'root', 0), ('71', 2, 'gone', 0, 'root', 1)`,
+	`CREATE TABLE djmdSongHistory (ID TEXT PRIMARY KEY, HistoryID TEXT, ContentID TEXT, TrackNo INTEGER,
+		rb_local_deleted TINYINT(1) DEFAULT 0)`,
+	`INSERT INTO djmdSongHistory VALUES ('1', '70', '100', 2, 0), ('2', '70', '4294967295', 1, 0), ('3', '70', '300', 3, 0)`,
+	`CREATE TABLE djmdColor (ID TEXT PRIMARY KEY, Commnt TEXT, SortKey INTEGER, rb_local_deleted TINYINT(1) DEFAULT 0)`,
+	`INSERT INTO djmdColor VALUES ('2', 'Red', 2, 0), ('1', 'Pink', 1, 0)`,
 }
 
 func fixture(t *testing.T, statements ...string) string {
@@ -244,8 +263,10 @@ func TestLibrary(t *testing.T) {
 				BitRate:          1411,
 				ColorID:          2,
 				Comment:          "first",
+				CreatedAt:        "2026-07-29 22:27:13.538 +00:00",
 				DateCreated:      time.Date(2025, 2, 3, 0, 0, 0, 0, time.UTC),
 				FileSize:         41000000,
+				FileType:         5,
 				FolderPath:       "/music/one.flac",
 				Genre:            Named{ID: 31, Name: "House"},
 				ID:               100,
@@ -254,11 +275,13 @@ func TestLibrary(t *testing.T) {
 				Label:            Named{ID: 51, Name: "Test Label"},
 				Length:           300,
 				OriginalArtist:   Named{ID: 13, Name: "Origin Artist"},
+				PlayCount:        2,
 				Rating:           3,
 				ReleaseYear:      2024,
 				Remixer:          Named{ID: 12, Name: "Remix Artist"},
 				SampleRate:       44100,
 				Title:            "One",
+				TrackNo:          7,
 			},
 			{
 				Artist:     Named{ID: 14},
@@ -351,6 +374,46 @@ func TestLibrary(t *testing.T) {
 					t.Fatal(err)
 				}
 				if !slices.Equal(got, tc.want) {
+					t.Errorf("%+v, want %+v", got, tc.want)
+				}
+			})
+		}
+	})
+	t.Run("Menus", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			got  func() (any, error)
+			want any
+		}{
+			"album-image": {func() (any, error) { return l.ImagePath("djmdAlbum", 21) }, "/PIONEER/Artwork/00002/b1.jpg"},
+			"all-artists": {func() (any, error) { return l.All("djmdArtist") }, []Named{
+				{ID: 11, Name: "Synth Artist"}, {ID: 12, Name: "Remix Artist"}, {ID: 13, Name: "Origin Artist"},
+			}},
+			"all-cues": {func() (any, error) {
+				cues, err := l.AllCues(100)
+				var kinds []int
+				for _, c := range cues {
+					kinds = append(kinds, c.Kind)
+				}
+				return kinds, err
+			}, []int{0, 1, 2, 3, 6, 7}},
+			"categories": {func() (any, error) { return l.Categories() }, []Category{
+				{Class: -128, Disable: 1, ID: 1, Name: "GENRE", Seq: 0},
+				{Class: -127, ID: 2, Name: "ARTIST", Seq: 1},
+				{Class: -117, ID: 12, Name: "KEY", Seq: 4},
+			}},
+			"colors":    {func() (any, error) { return l.Colors() }, []Color{{Comment: "Pink", ID: 1, SortKey: 1}, {Comment: "Red", ID: 2, SortKey: 2}}},
+			"histories": {func() (any, error) { return l.Histories() }, []History{{ID: 70, Name: "HISTORY 001", Seq: 1}}},
+			"history-entries": {func() (any, error) { return l.HistoryEntries(70) }, []Entry{
+				{ContentID: 4294967295, PlaylistID: 70, TrackNo: 1}, {ContentID: 100, PlaylistID: 70, TrackNo: 2},
+			}},
+			"track-image": {func() (any, error) { return l.ImagePath("djmdContent", 100) }, "/PIONEER/Artwork/00001/a1.jpg"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				got, err := tc.got()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(got, tc.want) {
 					t.Errorf("%+v, want %+v", got, tc.want)
 				}
 			})

@@ -69,6 +69,15 @@ github.com/DEADBA5E/L1NK/masterdb
     Entries
       empty
       set
+    Menus
+      album-image
+      all-artists
+      all-cues
+      categories
+      colors
+      histories
+      history-entries
+      track-image
     Names
       albums
       artists
