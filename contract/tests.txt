@@ -130,6 +130,9 @@ github.com/DEADBA5E/L1NK/nfs
       write
 github.com/DEADBA5E/L1NK_test
   TestAnnouncer
+    LoadTrack
+      player1
+      player4
     Packets
       claim
       keepalive
@@ -142,6 +145,10 @@ github.com/DEADBA5E/L1NK_test
       media
       name
       other-player
+    Status
+      other-type
+      playing
+      short
   TestDiscovery
     Devices
       expire
@@ -157,6 +164,10 @@ github.com/DEADBA5E/L1NK_test
       player
       rekordbox
       unknown
+  TestEmulatorLink [slow]
+    Load
+      3.22
+      3.30
   TestFirmwareDiscovery
     Discovery
       3.22

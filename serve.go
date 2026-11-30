@@ -138,7 +138,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	}
 	announcer := &Announcer{
 		Addr: link.Addr, Broadcast: link.Broadcast, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
-		Playlists: playlists, Tracks: tracks,
+		Playlists: playlists, Trace: trace, Tracks: tracks,
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

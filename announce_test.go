@@ -129,4 +129,49 @@ func TestAnnouncer(t *testing.T) {
 			})
 		}
 	})
+	t.Run("Status", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			packet func() []byte
+			want   l1nk.PlayerStatus
+			wantOK bool
+		}{
+			{name: "playing", packet: func() []byte {
+				b := query(0x0a, 292)
+				b = append(b, make([]byte, 292-len(b))...)
+				b[0x21], b[0x28], b[0x29], b[0x2a], b[0x7b] = 1, 0x29, 4, 1, 3
+				binary.BigEndian.PutUint32(b[0x2c:], 0xec700d)
+				return b
+			}, want: l1nk.PlayerStatus{Play: 3, Player: 1, Slot: 4, Source: 0x29, Track: 0xec700d}, wantOK: true},
+			{name: "short", packet: func() []byte { return query(0x0a, 48) }},
+			{name: "other-type", packet: func() []byte { return append(query(0x29, 292), make([]byte, 256)...) }},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got, ok := l1nk.ParseStatus(tc.packet())
+				if ok != tc.wantOK || got != tc.want {
+					t.Fatalf("status %+v %v, want %+v %v", got, ok, tc.want, tc.wantOK)
+				}
+			})
+		}
+	})
+	t.Run("LoadTrack", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			player byte
+			track  uint32
+		}{
+			{name: "player1", player: 1, track: 0xec700d},
+			{name: "player4", player: 4, track: 7},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				b := l1nk.LoadTrackPacket(0x29, tc.player, tc.track)
+				if len(b) != 88 || b[10] != 0x19 || binary.BigEndian.Uint16(b[34:]) != 0x34 || b[40] != 0x29 || b[41] != 4 || b[42] != 1 {
+					t.Fatalf("load track % x", b)
+				}
+				if binary.BigEndian.Uint32(b[44:]) != tc.track || b[0x40] != tc.player-1 {
+					t.Fatalf("load track target % x", b[40:72])
+				}
+			})
+		}
+	})
 }

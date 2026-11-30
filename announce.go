@@ -3,6 +3,7 @@ package l1nk
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"net"
 	"net/netip"
 	"sync"
@@ -23,11 +24,13 @@ const (
 	typeHello      = 0x16
 	typeLinkInfo   = 0x47
 	typeLinkQuery  = 0x46
+	typeLoadTrack  = 0x19
 	typeMediaQuery = 0x05
 	typeMediaReply = 0x06
 	typeName       = 0x11
 	typeNameQuery  = 0x10
 	typeStatus     = 0x29
+	typeStatusCDJ  = 0x0a
 )
 
 type Announcer struct {
@@ -37,9 +40,51 @@ type Announcer struct {
 	Name      string
 	Number    byte
 	Playlists int
+	Trace     func(event string)
 	Tracks    int
 	mu        sync.Mutex
 	players   map[netip.Addr]bool
+	statuses  map[byte]string
+}
+
+type PlayerStatus struct {
+	Play   byte
+	Player byte
+	Slot   byte
+	Source byte
+	Track  uint32
+}
+
+func ParseStatus(packet []byte) (PlayerStatus, bool) {
+	if len(packet) < 0x80 || string(packet[:10]) != packetMagic || packet[10] != typeStatusCDJ {
+		return PlayerStatus{}, false
+	}
+	return PlayerStatus{
+		Play: packet[0x7b], Player: packet[0x21], Slot: packet[0x29], Source: packet[0x28],
+		Track: binary.BigEndian.Uint32(packet[0x2c:]),
+	}, true
+}
+
+func (s PlayerStatus) String() string {
+	return fmt.Sprintf("player %d track %d from %d slot %d play %#x", s.Player, s.Track, s.Source, s.Slot, s.Play)
+}
+
+func (a *Announcer) observe(packet []byte) {
+	st, ok := ParseStatus(packet)
+	if !ok || a.Trace == nil {
+		return
+	}
+	event := st.String()
+	a.mu.Lock()
+	if a.statuses == nil {
+		a.statuses = map[byte]string{}
+	}
+	changed := a.statuses[st.Player] != event
+	a.statuses[st.Player] = event
+	a.mu.Unlock()
+	if changed {
+		a.Trace("status " + event)
+	}
 }
 
 func header(b []byte, typ byte, subtype bool) []byte {
@@ -257,6 +302,7 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 				errs <- errors.Wrap(err, "announce: media")
 				return
 			}
+			a.observe(buf[:n])
 			to, reply := a.Reply(buf[:n], from.Addr().Unmap())
 			if reply == nil {
 				continue
@@ -278,4 +324,14 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 		return nil
 	}
 	return err
+}
+
+func LoadTrackPacket(from, player byte, track uint32) []byte {
+	b := header(nil, typeLoadTrack, false)
+	b = append(b, 1, 1, from, 0, 0x34, from, 0, 0, 0, from, RekordboxSlot, 1, 0)
+	b = binary.BigEndian.AppendUint32(b, track)
+	b = append(b, 0, 0, 0, 0x32)
+	b = append(b, make([]byte, 0x0c)...)
+	b = append(b, player-1)
+	return append(b, make([]byte, 0x17)...)
 }
