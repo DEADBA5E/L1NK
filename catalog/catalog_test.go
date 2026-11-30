@@ -49,7 +49,7 @@ func (*fakeProvider) Tracks(_ context.Context, id string) ([]provider.Track, err
 		{Album: "Utility", Artist: "Barker", Duration: 240 * time.Second, ID: "t1", Title: "Reframing"},
 		{Album: "Fantasy", Artist: "Anthony Naples", Duration: 338 * time.Second, ID: "t2", Title: "Scanners"},
 		{Album: "Utility", Artist: "Barker", Duration: 240 * time.Second, ID: "t1", Title: "Reframing"},
-		{Artist: "Nobody", ID: "../escape", Title: "Escape"},
+		{Artist: "Nobody", Title: "No ID"},
 	}, nil
 }
 

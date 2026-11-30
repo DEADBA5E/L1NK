@@ -148,8 +148,8 @@ func (c *Catalog) Sync(ctx context.Context, s Sync) (Playlist, error) {
 }
 
 func (c *Catalog) syncTrack(ctx context.Context, s Sync, t provider.Track) (uint32, error) {
-	if _, err := provider.Within(c.Dir, t.ID); err != nil {
-		return 0, errors.Wrap(err, "catalog: track id")
+	if t.ID == "" {
+		return 0, errors.Newf("catalog: %s track %q has no ID", s.Name, t.Title)
 	}
 	c.mu.Lock()
 	i, ok := c.track(s.Name, t.ID)
