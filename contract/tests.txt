@@ -9,6 +9,8 @@ github.com/DEADBA5E/L1NK_test
       CDJ-2000nexus
       CDJ-3000
     Kind
+      computer-number
+      djm-v10
       mixer
       player
       rekordbox

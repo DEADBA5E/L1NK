@@ -86,7 +86,9 @@ func TestDiscovery(t *testing.T) {
 		}{
 			{deviceType: 1, kind: l1nk.Player, name: "player", number: 4},
 			{deviceType: 2, kind: l1nk.Mixer, name: "mixer", number: 0x21},
-			{deviceType: 1, kind: l1nk.Computer, name: "rekordbox", number: 0x11},
+			{deviceType: 3, kind: l1nk.Mixer, name: "djm-v10", number: 0x21},
+			{deviceType: 4, kind: l1nk.Computer, name: "rekordbox", number: 0x11},
+			{deviceType: 1, kind: l1nk.Computer, name: "computer-number", number: 0x12},
 			{deviceType: 1, kind: l1nk.Unknown, name: "unknown", number: 9},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
