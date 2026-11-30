@@ -42,6 +42,7 @@ type Announcer struct {
 	Playlists int
 	Trace     func(event string)
 	Tracks    int
+	failing   bool
 	mu        sync.Mutex
 	players   map[netip.Addr]bool
 	statuses  map[byte]string
@@ -192,34 +193,48 @@ func (a *Announcer) Reply(packet []byte, from netip.Addr) (netip.Addr, []byte) {
 	return netip.Addr{}, nil
 }
 
-func (a *Announcer) send(conn *net.UDPConn, p []byte, to *net.UDPAddr) error {
+func (a *Announcer) send(conn *net.UDPConn, p []byte, to *net.UDPAddr) (bool, error) {
 	_, err := conn.WriteToUDP(p, to)
-	if err == nil || errors.Is(err, net.ErrClosed) {
-		return err
+	if errors.Is(err, net.ErrClosed) {
+		return false, err
 	}
-	if a.Trace != nil {
-		a.Trace("announce: send to " + to.String() + ": " + err.Error())
+	a.mu.Lock()
+	changed := (err != nil) != a.failing
+	a.failing = err != nil
+	a.mu.Unlock()
+	if changed && a.Trace != nil {
+		if err != nil {
+			a.Trace("announce: sends failing: " + err.Error())
+		} else {
+			a.Trace("announce: sends working again")
+		}
 	}
-	return nil
+	return err == nil, nil
 }
 
 func (a *Announcer) greet(conn *net.UDPConn, d Device) error {
 	a.mu.Lock()
-	if a.players == nil {
-		a.players = map[netip.Addr]bool{}
-	}
 	seen := a.players[d.Address]
-	a.players[d.Address] = true
 	a.mu.Unlock()
 	if seen || d.Kind != Player {
 		return nil
 	}
 	to := net.UDPAddrFromAddrPort(netip.AddrPortFrom(d.Address, MediaPort))
 	for _, p := range [][]byte{a.namePacket(), a.helloPacket()} {
-		if err := a.send(conn, p, to); err != nil {
+		ok, err := a.send(conn, p, to)
+		if err != nil {
 			return errors.Wrap(err, "announce: greet")
 		}
+		if !ok {
+			return nil
+		}
 	}
+	a.mu.Lock()
+	if a.players == nil {
+		a.players = map[netip.Addr]bool{}
+	}
+	a.players[d.Address] = true
+	a.mu.Unlock()
 	return nil
 }
 
@@ -240,7 +255,7 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 		tick := time.NewTicker(StatusInterval)
 		defer tick.Stop()
 		for {
-			if err := a.send(media, a.statusPacket(), to); err != nil {
+			if _, err := a.send(media, a.statusPacket(), to); err != nil {
 				errs <- errors.Wrap(err, "announce: status")
 				return
 			}
@@ -253,14 +268,14 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 	}()
 	go func() {
 		for n := byte(1); n <= 3; n++ {
-			if err := a.send(media, a.claimPacket(n), bcast); err != nil {
+			if _, err := a.send(media, a.claimPacket(n), bcast); err != nil {
 				errs <- errors.Wrap(err, "announce: claim")
 				return
 			}
 			time.Sleep(300 * time.Millisecond)
 		}
 		for n := byte(1); n <= 3; n++ {
-			if err := a.send(media, a.numberPacket(n), bcast); err != nil {
+			if _, err := a.send(media, a.numberPacket(n), bcast); err != nil {
 				errs <- errors.Wrap(err, "announce: claim")
 				return
 			}
@@ -270,7 +285,7 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 		defer tick.Stop()
 		for first := true; ; first = false {
 			peers := byte(min(len(d.Devices())+1, 255))
-			if err := a.send(media, a.keepAlivePacket(peers), bcast); err != nil {
+			if _, err := a.send(media, a.keepAlivePacket(peers), bcast); err != nil {
 				errs <- errors.Wrap(err, "announce: keepalive")
 				return
 			}
@@ -329,7 +344,7 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 				replies = append(replies, a.helloPacket())
 			}
 			for _, r := range replies {
-				if err := a.send(media, r, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, MediaPort))); err != nil {
+				if _, err := a.send(media, r, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, MediaPort))); err != nil {
 					errs <- errors.Wrap(err, "announce: media reply")
 					return
 				}
