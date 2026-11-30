@@ -93,7 +93,7 @@ func Serve(ctx context.Context, cfg Config) error {
 		return err
 	}
 	defer db.Close()
-	lib := &library.Library{Generator: library.DEADBEA7{}, Share: cfg.Share, Source: db, Waveforms: cfg.Waveforms}
+	lib := &library.Library{Generator: library.DEADBEA7{}, Share: cfg.Share, Source: db, Trace: trace, Waveforms: cfg.Waveforms}
 	if err := lib.Load(); err != nil {
 		return err
 	}

@@ -31,6 +31,7 @@ type Library struct {
 	Generator  Generator
 	Share      string
 	Source     Source
+	Trace      func(event string)
 	Waveforms  Waveforms
 	albumRows  []masterdb.Named
 	artistRows []masterdb.Named
@@ -41,6 +42,7 @@ type Library struct {
 	mu         sync.Mutex
 	order      []masterdb.Track
 	playlists  []masterdb.Playlist
+	recent     []uint32
 	tracks     map[uint32]masterdb.Track
 }
 

@@ -200,13 +200,13 @@ func (l *Library) search(req dbserver.Message) (dbserver.Reply, error) {
 	return dbserver.Reply{Menu: items}, nil
 }
 
-func (l *Library) tags(id uint32, ext string) (map[string][]byte, error) {
+func (l *Library) tags(id uint32, ext string, wanted ...string) (map[string][]byte, error) {
 	t, err := l.track(id)
 	if err != nil {
 		return nil, err
 	}
 	tags, fileErr := l.fileTags(t, ext)
-	return l.overlay(id, t.FolderPath, ext, tags, fileErr)
+	return l.overlay(id, t.FolderPath, ext, wanted, tags, fileErr)
 }
 
 func (l *Library) fileTags(t masterdb.Track, ext string) (map[string][]byte, error) {
@@ -226,7 +226,7 @@ func (l *Library) anlzTag(req dbserver.Message) (dbserver.Reply, error) {
 	if ext == "XE2" {
 		ext = "2EX"
 	}
-	tags, err := l.tags(req.Arg(1), ext)
+	tags, err := l.tags(req.Arg(1), ext, tag)
 	if err != nil {
 		return blobReply(req.Type, replyAnlzTag, statusNone, nil, 0), err
 	}
@@ -243,7 +243,7 @@ func convertedReply(replyType uint16, ext, tag string, convert func([]byte) ([]b
 		if trailing {
 			extra = []uint32{0}
 		}
-		tags, err := l.tags(req.Arg(1), ext)
+		tags, err := l.tags(req.Arg(1), ext, tag)
 		if err != nil {
 			return blobReply(req.Type, replyType, statusNone, nil, extra...), err
 		}
@@ -260,7 +260,7 @@ func convertedReply(replyType uint16, ext, tag string, convert func([]byte) ([]b
 }
 
 func (l *Library) wavePreview(req dbserver.Message) (dbserver.Reply, error) {
-	tags, err := l.tags(req.Arg(2), "DAT")
+	tags, err := l.tags(req.Arg(2), "DAT", "PWAV", "PWV2")
 	if err != nil {
 		return blobReply(req.Type, replyWavePreview, statusNone, nil), err
 	}

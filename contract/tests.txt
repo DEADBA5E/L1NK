@@ -65,10 +65,16 @@ github.com/DEADBA5E/L1NK/library
       unknown
   TestWaveforms
     Cache
+      bounded
+      failures-retry
       one-generation-per-track
     Modes
+      absent-stays-absent
       auto-fills-missing
+      auto-keeps-file
       auto-unanalyzed
+      beat-grid-skips
+      failure-keeps-file
       generate-replaces
       library-only
 github.com/DEADBA5E/L1NK/library_test

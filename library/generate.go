@@ -1,6 +1,8 @@
 package library
 
 import (
+	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/DEADBA5E/DEADBEA7/audio/m4a"
@@ -50,28 +52,43 @@ type generated struct {
 	tags map[string][]byte
 }
 
+const generatedTracks = 32
+
 func (l *Library) generated(id uint32, path string) (map[string][]byte, error) {
 	l.mu.Lock()
-	if l.cache == nil {
-		l.cache = map[uint32]*generated{}
-	}
 	g, ok := l.cache[id]
 	if !ok {
+		if l.cache == nil {
+			l.cache = map[uint32]*generated{}
+		}
 		g = &generated{}
 		l.cache[id] = g
+		l.recent = append(l.recent, id)
+		if len(l.recent) > generatedTracks {
+			delete(l.cache, l.recent[0])
+			l.recent = l.recent[1:]
+		}
 	}
 	l.mu.Unlock()
 	g.once.Do(func() { g.tags, g.err = l.Generator.Waveforms(path) })
+	if g.err != nil {
+		l.mu.Lock()
+		if l.cache[id] == g {
+			delete(l.cache, id)
+			l.recent = slices.DeleteFunc(l.recent, func(r uint32) bool { return r == id })
+		}
+		l.mu.Unlock()
+	}
 	return g.tags, g.err
 }
 
-func (l *Library) overlay(id uint32, path, ext string, tags map[string][]byte, fileErr error) (map[string][]byte, error) {
+func (l *Library) overlay(id uint32, path, ext string, wanted []string, tags map[string][]byte, fileErr error) (map[string][]byte, error) {
 	names := waveformTags[ext]
-	if l.Generator == nil || l.Waveforms == WaveformsLibrary || len(names) == 0 || path == "" {
+	if l.Generator == nil || l.Waveforms == WaveformsLibrary || path == "" || !slices.ContainsFunc(wanted, func(w string) bool { return slices.Contains(names, w) }) {
 		return tags, fileErr
 	}
 	needed := l.Waveforms == WaveformsGenerate || fileErr != nil
-	for _, n := range names {
+	for _, n := range wanted {
 		if _, ok := tags[n]; !ok {
 			needed = true
 		}
@@ -81,15 +98,22 @@ func (l *Library) overlay(id uint32, path, ext string, tags map[string][]byte, f
 	}
 	gen, err := l.generated(id, path)
 	if err != nil {
-		return tags, errors.CombineErrors(fileErr, err)
+		if l.Trace != nil {
+			l.Trace(fmt.Sprintf("waveforms %x error %v", id, err))
+		}
+		return tags, fileErr
 	}
 	out := make(map[string][]byte, len(tags)+len(names))
 	for k, v := range tags {
 		out[k] = v
 	}
 	for _, n := range names {
-		if _, ok := out[n]; !ok || l.Waveforms == WaveformsGenerate {
-			out[n] = gen[n]
+		v, ok := gen[n]
+		if !ok {
+			continue
+		}
+		if _, have := out[n]; !have || l.Waveforms == WaveformsGenerate {
+			out[n] = v
 		}
 	}
 	return out, nil
