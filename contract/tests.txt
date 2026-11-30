@@ -16,6 +16,29 @@ github.com/DEADBA5E/L1NK/dbserver_test
       menu
       setup
       unknown
+github.com/DEADBA5E/L1NK/library_test
+  TestLibrary
+    Cues
+      hot-cue
+      memory-loop
+    Data
+      beat-grid
+      seek-index
+      tag-2ex
+      tag-padded
+      wave-detail
+      wave-preview
+    Menu
+      folder
+      metadata
+      playlist
+      playlists
+      root
+      track-info
+    Missing
+      no-analysis
+      tag
+      track
 github.com/DEADBA5E/L1NK/masterdb
   TestDecrypt
     pages
