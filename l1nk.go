@@ -40,9 +40,9 @@ func (k Kind) String() string {
 
 func kindOf(deviceType, number byte) Kind {
 	switch {
-	case deviceType == 2:
+	case deviceType == 2 || deviceType == 3:
 		return Mixer
-	case number >= 0x11 && number <= 0x1f:
+	case deviceType == 4 || number >= 0x11 && number <= 0x1f:
 		return Computer
 	case deviceType == 1 && number >= 1 && number <= 6:
 		return Player
