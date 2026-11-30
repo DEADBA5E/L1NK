@@ -227,4 +227,46 @@ func TestServer(t *testing.T) {
 			})
 		}
 	})
+	t.Run("Client", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			verify func(t *testing.T, c *dbserver.Client)
+		}{
+			{name: "setup", verify: func(t *testing.T, c *dbserver.Client) {
+				if c.Server != 0x11 {
+					t.Fatalf("server device %#x", c.Server)
+				}
+			}},
+			{name: "menu", verify: func(t *testing.T, c *dbserver.Client) {
+				items, err := c.Menu(0x1105, dbserver.Rmst(1, 2, 4, 1), 0, 0, 1)
+				if err != nil || len(items) != 3 || items[2].Args[3].String != "Three" {
+					t.Fatalf("menu %+v %v", items, err)
+				}
+			}},
+			{name: "request", verify: func(t *testing.T, c *dbserver.Client) {
+				r, err := c.Request(dbserver.TypeAnlzTag, dbserver.Number(dbserver.Rmst(1, 8, 4, 1)), dbserver.Number(7))
+				if err != nil || r[0].Type != 0x4f02 || string(r[0].Args[0].Blob) != "PWV5" {
+					t.Fatalf("request %+v %v", r, err)
+				}
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				addr := serve(t)
+				host, port, err := net.SplitHostPort(addr)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p, err := strconv.Atoi(port)
+				if err != nil {
+					t.Fatal(err)
+				}
+				c, err := dbserver.DialQuery(host, p, 1, 2*time.Second)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer c.Close()
+				tc.verify(t, c)
+			})
+		}
+	})
 }

@@ -11,6 +11,10 @@ github.com/DEADBA5E/L1NK/dbserver_test
       item
       setup
   TestServer
+    Client
+      menu
+      request
+      setup
     PortQuery
       short
       too-long
@@ -21,6 +25,40 @@ github.com/DEADBA5E/L1NK/dbserver_test
       error-reply
       menu
       setup
+      unknown
+github.com/DEADBA5E/L1NK/library
+  TestRules
+    Collation
+      accent-after-ascii
+      accents-by-code-point
+      case
+      cjk-last
+      digits-after-letters
+      letter-before-digit
+      letters
+      punctuation-before-accent
+      space-after-letters
+    Entries
+      bpm-order
+      playlist-order
+    Files
+      empty
+      local
+      streaming
+    Neighbors
+      abm-0
+      abm-1
+      abm-2
+      b-2
+    Search
+      first-1000-added
+      signed-order
+    Smart
+      all
+      and
+      contains
+      or
+      range
       unknown
 github.com/DEADBA5E/L1NK/library_test
   TestLibrary
@@ -65,6 +103,15 @@ github.com/DEADBA5E/L1NK/masterdb
     Entries
       empty
       set
+    Menus
+      album-image
+      all-artists
+      all-cues
+      categories
+      colors
+      histories
+      history-entries
+      track-image
     Names
       albums
       artists
@@ -134,6 +181,17 @@ github.com/DEADBA5E/L1NK/nfs
       remove
       setattr
       write
+github.com/DEADBA5E/L1NK/oracle_test
+  TestDiff
+    Records
+      equal
+      missing
+      reordered
+      tie-excused
+      tie-with-changed-reply
+  TestRekordbox [slow]
+    Probe
+      player1
 github.com/DEADBA5E/L1NK_test
   TestAnnouncer
     LoadTrack
