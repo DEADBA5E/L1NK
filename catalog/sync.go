@@ -75,17 +75,28 @@ func (c *Catalog) Sync(ctx context.Context, s Sync) (Playlist, error) {
 		return Playlist{}, err
 	}
 	trace(fmt.Sprintf("sync %s playlist %q: %d tracks", s.Name, remote.Name, len(tracks)))
+	if _, err := provider.Within(c.Dir, s.Name); err != nil {
+		return Playlist{}, errors.Wrap(err, "catalog: provider name")
+	}
 	for _, d := range []string{"audio", "anlz", "artwork"} {
 		if err := os.MkdirAll(filepath.Join(c.Dir, d, s.Name), 0o755); err != nil {
 			return Playlist{}, errors.Wrap(err, "catalog")
 		}
 	}
-	ids := make([]uint32, len(tracks))
+	seen := map[string]bool{}
+	var unique []provider.Track
+	for _, t := range tracks {
+		if !seen[t.ID] {
+			seen[t.ID] = true
+			unique = append(unique, t)
+		}
+	}
+	synced := map[string]uint32{}
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, max(s.Workers, 1))
 	var failed int
 	var failMu sync.Mutex
-	for i, t := range tracks {
+	for _, t := range unique {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -99,7 +110,9 @@ func (c *Catalog) Sync(ctx context.Context, s Sync) (Playlist, error) {
 				trace(fmt.Sprintf("sync %s track %s %q error %v", s.Name, t.ID, t.Title, err))
 				return
 			}
-			ids[i] = id
+			failMu.Lock()
+			synced[t.ID] = id
+			failMu.Unlock()
 			trace(fmt.Sprintf("sync %s track %s %q ok", s.Name, t.ID, t.Title))
 		}()
 	}
@@ -107,7 +120,12 @@ func (c *Catalog) Sync(ctx context.Context, s Sync) (Playlist, error) {
 	if err := ctx.Err(); err != nil {
 		return Playlist{}, err
 	}
-	ids = slices.DeleteFunc(ids, func(id uint32) bool { return id == 0 })
+	var ids []uint32
+	for _, t := range tracks {
+		if id := synced[t.ID]; id != 0 {
+			ids = append(ids, id)
+		}
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	i := slices.IndexFunc(c.index.Playlists, func(p Playlist) bool { return p.Provider == s.Name && p.Remote == remote.ID })
@@ -121,12 +139,15 @@ func (c *Catalog) Sync(ctx context.Context, s Sync) (Playlist, error) {
 		return Playlist{}, err
 	}
 	if failed > 0 {
-		return *p, errors.Newf("catalog: %d of %d tracks of %q failed to sync", failed, len(tracks), remote.Name)
+		return *p, errors.Newf("catalog: %d of %d tracks of %q failed to sync", failed, len(unique), remote.Name)
 	}
 	return *p, nil
 }
 
 func (c *Catalog) syncTrack(ctx context.Context, s Sync, t provider.Track) (uint32, error) {
+	if _, err := provider.Within(c.Dir, t.ID); err != nil {
+		return 0, errors.Wrap(err, "catalog: track id")
+	}
 	c.mu.Lock()
 	i, ok := c.track(s.Name, t.ID)
 	var have Track

@@ -96,7 +96,8 @@ func syncAll(ctx context.Context, c *catalog.Catalog, syncs []syncSpec, a catalo
 		if !ok {
 			var err error
 			if p, err = provider.Open(s.provider); err != nil {
-				return err
+				failed = append(failed, err.Error())
+				continue
 			}
 			providers[s.provider] = p
 		}

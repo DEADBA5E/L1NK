@@ -48,6 +48,8 @@ func (*fakeProvider) Tracks(_ context.Context, id string) ([]provider.Track, err
 	return []provider.Track{
 		{Album: "Utility", Artist: "Barker", Duration: 240 * time.Second, ID: "t1", Title: "Reframing"},
 		{Album: "Fantasy", Artist: "Anthony Naples", Duration: 338 * time.Second, ID: "t2", Title: "Scanners"},
+		{Album: "Utility", Artist: "Barker", Duration: 240 * time.Second, ID: "t1", Title: "Reframing"},
+		{Artist: "Nobody", ID: "../escape", Title: "Escape"},
 	}, nil
 }
 
@@ -96,8 +98,8 @@ func TestCatalog(t *testing.T) {
 			name   string
 			tracks int
 		}{
-			{name: "all", tracks: 2},
-			{fail: "t2", name: "partial", tracks: 1},
+			{name: "all", tracks: 3},
+			{fail: "t2", name: "partial", tracks: 2},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				dir := t.TempDir()
@@ -108,21 +110,21 @@ func TestCatalog(t *testing.T) {
 				p := &fakeProvider{fail: tc.fail, fetched: map[string]int{}}
 				s := catalog.Sync{Analyzer: fakeAnalyzer{}, Match: "set", Name: "fake", Provider: p, Workers: 2}
 				pl, err := c.Sync(context.Background(), s)
-				if (err != nil) != (tc.fail != "") || len(pl.Tracks) != tc.tracks || pl.Name != "Set" {
+				if err == nil || len(pl.Tracks) != tc.tracks || pl.Name != "Set" || pl.Tracks[0] != pl.Tracks[len(pl.Tracks)-1] {
 					t.Fatalf("sync %+v %v", pl, err)
 				}
 				reopened, err := catalog.Open(dir)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := reopened.Sync(context.Background(), s); (err != nil) != (tc.fail != "") || p.fetched["t1"] != 1 {
+				if _, err := reopened.Sync(context.Background(), s); err == nil || p.fetched["t1"] != 1 {
 					t.Fatalf("resync fetched t1 %d times: %v", p.fetched["t1"], err)
 				}
 				l := &library.Library{Share: reopened.Dir, Source: reopened}
 				if err := l.Load(); err != nil {
 					t.Fatal(err)
 				}
-				if tracks, playlists := l.Counts(); tracks != tc.tracks || playlists != 1 || len(l.Files()) != tc.tracks {
+				if tracks, playlists := l.Counts(); tracks != tc.tracks-1 || playlists != 1 || len(l.Files()) != tc.tracks-1 {
 					t.Fatalf("library %d tracks, %d playlists", tracks, playlists)
 				}
 				ts, _ := reopened.Tracks()
