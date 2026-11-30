@@ -112,6 +112,7 @@ var (
 type Server struct {
 	Addrs       []netip.Addr
 	Files       []string
+	Groups      []string
 	MountPort   int
 	NFSPort     int
 	PortmapPort int
@@ -311,7 +312,11 @@ func (s *Server) mount(proc uint32, args *decoder, res *encoder) uint32 {
 		}
 	case mountExport:
 		res.uint32(1)
-		res.opaque([]byte("/"))
+		res.opaque([]byte{'/', 0})
+		for _, g := range s.Groups {
+			res.uint32(1)
+			res.opaque([]byte(g))
+		}
 		res.uint32(0, 0)
 	default:
 		return procUnavail

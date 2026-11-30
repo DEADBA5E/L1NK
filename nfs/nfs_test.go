@@ -107,7 +107,7 @@ func start(t *testing.T) *fixture {
 			t.Fatal(err)
 		}
 	}
-	server := &Server{Addrs: []netip.Addr{netip.AddrFrom4([4]byte{127, 0, 0, 1})}, Files: []string{track}}
+	server := &Server{Addrs: []netip.Addr{netip.AddrFrom4([4]byte{127, 0, 0, 1})}, Files: []string{track}, Groups: []string{"127.0.0.1/255.0.0.0"}}
 	if err := server.Listen(); err != nil {
 		t.Fatal(err)
 	}
@@ -207,6 +207,33 @@ func TestServer(t *testing.T) {
 				}
 				if h := res.handle(); tc.want == 0 && (res.err != nil || h != handle{}) {
 					t.Fatalf("root handle %x, err %v", h, res.err)
+				}
+			})
+		}
+	})
+	t.Run("Export", func(t *testing.T) {
+		for _, tc := range []struct {
+			dir    []byte
+			groups []string
+			name   string
+		}{
+			{dir: []byte{'/', 0}, groups: []string{"127.0.0.1/255.0.0.0"}, name: "rekordbox"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				res := f.mount.call(t, mountProgram, mountExport)
+				if more := res.uint32(); more != 1 {
+					t.Fatalf("no export")
+				}
+				if dir := res.opaque(); !bytes.Equal(dir, tc.dir) {
+					t.Fatalf("export dir %q, want %q", dir, tc.dir)
+				}
+				for _, g := range tc.groups {
+					if more, got := res.uint32(), res.opaque(); more != 1 || string(got) != g {
+						t.Fatalf("group %q, want %q", got, g)
+					}
+				}
+				if end, last := res.uint32(), res.uint32(); end != 0 || last != 0 || res.err != nil {
+					t.Fatalf("list end %d %d, err %v", end, last, res.err)
 				}
 			})
 		}

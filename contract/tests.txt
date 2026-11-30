@@ -94,6 +94,8 @@ github.com/DEADBA5E/L1NK/nfs
       root
       unspecified
   TestServer
+    Export
+      rekordbox
     GetAttr
       root
       track
