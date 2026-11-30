@@ -10,6 +10,7 @@ import (
 
 	"github.com/DEADBA5E/L1NK/dbserver"
 	"github.com/DEADBA5E/L1NK/oracle"
+	"github.com/cockroachdb/errors"
 )
 
 func load(path string) ([]oracle.Record, error) {
@@ -29,6 +30,8 @@ func load(path string) ([]oracle.Record, error) {
 	}
 	return out, nil
 }
+
+var errDifferent = errors.New("replies differ from rekordbox")
 
 func run() error {
 	host := flag.String("host", "", "dbserver host to probe, such as a computer running rekordbox")
@@ -85,7 +88,7 @@ func run() error {
 	}
 	fmt.Printf("%d requests, %d differences, %d known\n", len(want), len(diffs), len(excused))
 	if len(diffs) > 0 {
-		os.Exit(1)
+		return errDifferent
 	}
 	return nil
 }

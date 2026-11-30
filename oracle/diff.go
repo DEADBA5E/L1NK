@@ -63,11 +63,15 @@ func sameRowsOutOfOrder(want, got [][]any) bool {
 }
 
 func known(request string, want, got Record) (string, bool) {
+	sameReplies := reflect.DeepEqual(want.Replies, got.Replies) && reflect.DeepEqual(want.Types, got.Types)
 	for _, k := range Exceptions {
 		if k.Request != request {
 			continue
 		}
-		if k.Rows == nil || k.Rows(want.Items, got.Items) {
+		if k.Rows == nil {
+			return k.Reason, true
+		}
+		if sameReplies && k.Rows(want.Items, got.Items) {
 			return k.Reason, true
 		}
 	}

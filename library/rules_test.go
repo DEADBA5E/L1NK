@@ -12,6 +12,7 @@ import (
 
 type fake struct {
 	artists []masterdb.Named
+	entries []masterdb.Entry
 	tracks  []masterdb.Track
 }
 
@@ -28,7 +29,7 @@ func (fake) Colors() ([]masterdb.Color, error) { return nil, nil }
 
 func (fake) AllCues(uint32) ([]masterdb.Cue, error) { return nil, nil }
 
-func (fake) Entries(uint32) ([]masterdb.Entry, error) { return nil, nil }
+func (f fake) Entries(uint32) ([]masterdb.Entry, error) { return f.entries, nil }
 
 func (fake) Histories() ([]masterdb.History, error) { return nil, nil }
 
@@ -145,6 +146,55 @@ func TestRules(t *testing.T) {
 					t.Fatal(err)
 				}
 				tc.verify(t, reply.Menu)
+			})
+		}
+	})
+	t.Run("Entries", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			sort uint32
+			want []uint32
+		}{
+			{name: "playlist-order", sort: 0, want: []uint32{1, 2, 3}},
+			{name: "bpm-order", sort: sortBPM, want: []uint32{2, 1, 3}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				f := fake{
+					entries: []masterdb.Entry{{ContentID: 7, TrackNo: 1}, {ContentID: 8, TrackNo: 2}, {ContentID: 7, TrackNo: 3}},
+					tracks:  []masterdb.Track{{BPM: 12000, ID: 7, Title: "Same"}, {BPM: 9000, ID: 8, Title: "Other"}},
+				}
+				l := &Library{Source: f}
+				if err := l.Load(); err != nil {
+					t.Fatal(err)
+				}
+				var got []uint32
+				for _, it := range l.playlist(dbserver.Message{Args: []dbserver.Field{dbserver.Number(0), dbserver.Number(tc.sort), dbserver.Number(1), dbserver.Number(0)}}) {
+					got = append(got, it.Position)
+				}
+				if !slices.Equal(got, tc.want) {
+					t.Fatalf("positions %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
+	t.Run("Files", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			path string
+			want int
+		}{
+			{name: "local", path: "/music/one.mp3", want: 1},
+			{name: "streaming", path: "soundcloud:tracks:123", want: 0},
+			{name: "empty", path: "", want: 0},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				l := &Library{Source: fake{tracks: []masterdb.Track{{FolderPath: tc.path, ID: 1}}}}
+				if err := l.Load(); err != nil {
+					t.Fatal(err)
+				}
+				if got := len(l.Files()); got != tc.want {
+					t.Fatalf("%d files, want %d", got, tc.want)
+				}
 			})
 		}
 	})

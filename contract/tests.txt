@@ -38,6 +38,13 @@ github.com/DEADBA5E/L1NK/library
       letters
       punctuation-before-accent
       space-after-letters
+    Entries
+      bpm-order
+      playlist-order
+    Files
+      empty
+      local
+      streaming
     Neighbors
       abm-0
       abm-1
@@ -175,6 +182,13 @@ github.com/DEADBA5E/L1NK/nfs
       setattr
       write
 github.com/DEADBA5E/L1NK/oracle_test
+  TestDiff
+    Records
+      equal
+      missing
+      reordered
+      tie-excused
+      tie-with-changed-reply
   TestRekordbox [slow]
     Probe
       player1

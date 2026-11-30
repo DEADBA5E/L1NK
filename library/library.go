@@ -3,6 +3,7 @@ package library
 import (
 	"cmp"
 	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -85,7 +86,7 @@ func (l *Library) Files() []string {
 	defer l.mu.Unlock()
 	files := make([]string, 0, len(l.order))
 	for _, t := range l.order {
-		if t.FolderPath != "" {
+		if filepath.IsAbs(t.FolderPath) {
 			files = append(files, t.FolderPath)
 		}
 	}

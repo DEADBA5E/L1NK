@@ -132,7 +132,11 @@ func byTitleID(a, b masterdb.Track) int {
 }
 
 func sortTracks(tracks []masterdb.Track, sort uint32) {
-	slices.SortStableFunc(tracks, func(a, b masterdb.Track) int {
+	slices.SortStableFunc(tracks, trackOrder(sort))
+}
+
+func trackOrder(sort uint32) func(a, b masterdb.Track) int {
+	return func(a, b masterdb.Track) int {
 		switch sort {
 		case 0:
 			return byTitle(a, b)
@@ -148,7 +152,7 @@ func sortTracks(tracks []masterdb.Track, sort uint32) {
 			return cmp.Or(cmp.Compare(KeyCode(a.Key.Name), KeyCode(b.Key.Name)), byTitleID(a, b))
 		}
 		return byTitleID(a, b)
-	})
+	}
 }
 
 func rows(tracks []masterdb.Track, flags uint32, position func(int, masterdb.Track) uint32) []dbserver.Item {
@@ -453,18 +457,25 @@ func folderRank(p masterdb.Playlist) int {
 
 func (l *Library) entryRows(entries []masterdb.Entry, sort uint32) []dbserver.Item {
 	slices.SortStableFunc(entries, func(a, b masterdb.Entry) int { return cmp.Compare(a.TrackNo, b.TrackNo) })
-	position := map[uint32]uint32{}
-	var tracks []masterdb.Track
+	type entry struct {
+		position uint32
+		track    masterdb.Track
+	}
+	var list []entry
 	for _, e := range entries {
 		if t, err := l.track(e.ContentID); err == nil {
-			tracks = append(tracks, t)
-			position[t.ID] = uint32(e.TrackNo)
+			list = append(list, entry{position: uint32(e.TrackNo), track: t})
 		}
 	}
 	if sort != 0 {
-		sortTracks(tracks, sort)
+		order := trackOrder(sort)
+		slices.SortStableFunc(list, func(a, b entry) int { return order(a.track, b.track) })
 	}
-	return rows(tracks, sortedFlag, func(_ int, t masterdb.Track) uint32 { return position[t.ID] })
+	items := make([]dbserver.Item, 0, len(list))
+	for _, e := range list {
+		items = append(items, trackRow(e.track, sortedFlag, e.position))
+	}
+	return items
 }
 
 // ! rekordbox answers the history menu with an empty list in LINK mode, whatever the
