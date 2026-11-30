@@ -205,6 +205,11 @@ func (l *Library) tags(id uint32, ext string) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	tags, fileErr := l.fileTags(t, ext)
+	return l.overlay(id, t.FolderPath, ext, tags, fileErr)
+}
+
+func (l *Library) fileTags(t masterdb.Track, ext string) (map[string][]byte, error) {
 	files, err := t.AnalysisFiles(l.Share)
 	if err != nil {
 		return nil, err

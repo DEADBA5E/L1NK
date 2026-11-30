@@ -21,6 +21,7 @@ type Config struct {
 	Number        byte
 	Share         string
 	Trace         func(event string)
+	Waveforms     library.Waveforms
 }
 
 type Link struct {
@@ -92,7 +93,7 @@ func Serve(ctx context.Context, cfg Config) error {
 		return err
 	}
 	defer db.Close()
-	lib := &library.Library{Share: cfg.Share, Source: db}
+	lib := &library.Library{Generator: library.DEADBEA7{}, Share: cfg.Share, Source: db, Waveforms: cfg.Waveforms}
 	if err := lib.Load(); err != nil {
 		return err
 	}

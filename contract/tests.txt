@@ -27,6 +27,9 @@ github.com/DEADBA5E/L1NK/dbserver_test
       setup
       unknown
 github.com/DEADBA5E/L1NK/library
+  TestGeneratedParity [slow]
+    Tags
+      wired
   TestRules
     Collation
       accent-after-ascii
@@ -60,6 +63,14 @@ github.com/DEADBA5E/L1NK/library
       or
       range
       unknown
+  TestWaveforms
+    Cache
+      one-generation-per-track
+    Modes
+      auto-fills-missing
+      auto-unanalyzed
+      generate-replaces
+      library-only
 github.com/DEADBA5E/L1NK/library_test
   TestLibrary
     Cues
@@ -232,6 +243,7 @@ github.com/DEADBA5E/L1NK_test
     Load
       3.22
       3.30
+      3.30-generated
   TestFirmwareDiscovery
     Discovery
       3.22

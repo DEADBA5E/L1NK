@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/DEADBA5E/L1NK"
+	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/masterdb"
 )
 
@@ -25,7 +26,15 @@ func main() {
 	flag.StringVar(&cfg.Name, "name", host, "name players show for this source")
 	flag.StringVar(&cfg.Share, "share", filepath.Join(home, masterdb.DefaultShare), "rekordbox share folder holding the analysis files")
 	verbose := flag.Bool("v", false, "log each request")
+	waveforms := flag.String("waveforms", "auto", "where waveforms come from: library (rekordbox's analysis files), generate (DEADBEA7, from the audio), or auto (the files, generating what is missing)")
 	flag.Parse()
+	modes := map[string]library.Waveforms{"auto": library.WaveformsAuto, "generate": library.WaveformsGenerate, "library": library.WaveformsLibrary}
+	mode, ok := modes[*waveforms]
+	if !ok {
+		fmt.Fprintln(os.Stderr, "l1nk: -waveforms must be auto, library or generate")
+		os.Exit(2)
+	}
+	cfg.Waveforms = mode
 	cfg.Number = byte(*number)
 	cfg.Trace = func(event string) {
 		if *verbose || !strings.HasPrefix(event, "db ") {

@@ -28,10 +28,13 @@ type Source interface {
 }
 
 type Library struct {
+	Generator  Generator
 	Share      string
 	Source     Source
+	Waveforms  Waveforms
 	albumRows  []masterdb.Named
 	artistRows []masterdb.Named
+	cache      map[uint32]*generated
 	categories []masterdb.Category
 	colors     []masterdb.Color
 	histories  []masterdb.History

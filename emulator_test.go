@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/DEADBA5E/L1NK"
+	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/masterdb"
 )
 
@@ -88,20 +89,22 @@ func TestEmulatorLink(t *testing.T) {
 	}
 	t.Run("Load", func(t *testing.T) {
 		for _, tc := range []struct {
-			name     string
-			number   byte
-			playlist string
-			slot     int
+			name      string
+			number    byte
+			playlist  string
+			slot      int
+			waveforms library.Waveforms
 		}{
-			{name: "3.22", number: 0x11, playlist: "Wired", slot: 3},
-			{name: "3.30", number: 0x11, playlist: "Wired", slot: 4},
+			{name: "3.22", number: 0x11, playlist: "Wired", slot: 3, waveforms: library.WaveformsLibrary},
+			{name: "3.30", number: 0x11, playlist: "Wired", slot: 4, waveforms: library.WaveformsLibrary},
+			{name: "3.30-generated", number: 0x11, playlist: "Wired", slot: 4, waveforms: library.WaveformsGenerate},
 		} {
-			t.Run(tc.name, func(t *testing.T) { testEmulatorLoad(t, app, db, iface, tc.playlist, tc.slot, tc.number) })
+			t.Run(tc.name, func(t *testing.T) { testEmulatorLoad(t, app, db, iface, tc.playlist, tc.slot, tc.number, tc.waveforms) })
 		}
 	})
 }
 
-func testEmulatorLoad(t *testing.T, app, db, iface, playlist string, slot int, number byte) {
+func testEmulatorLoad(t *testing.T, app, db, iface, playlist string, slot int, number byte, waveforms library.Waveforms) {
 	track := firstTrack(t, db, playlist)
 	emu := exec.Command(app, "--instance", strconv.Itoa(slot), "--ephemeral", "--headless", "--dev")
 	if err := emu.Start(); err != nil {
@@ -158,6 +161,7 @@ func testEmulatorLoad(t *testing.T, app, db, iface, playlist string, slot int, n
 				default:
 				}
 			},
+			Waveforms: waveforms,
 		})
 	}()
 	defer func() {
