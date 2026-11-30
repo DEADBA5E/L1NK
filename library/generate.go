@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/DEADBA5E/DEADBEA7/audio/m4a"
 	"github.com/DEADBA5E/DEADBEA7/pipeline"
@@ -32,7 +33,7 @@ type Generator interface {
 type DEADBEA7 struct{}
 
 // ! DEADBEA7 decodes a track and runs DEADBEA7's port of rekordbox's waveform analysis,
-// ! which needs none of rekordbox's model weights and matches its tags byte for byte.
+// ! which needs none of rekordbox's model weights and matches its tags almost byte for byte.
 func (DEADBEA7) Waveforms(path string) (map[string][]byte, error) {
 	d, err := pipeline.Decode(path, m4a.DefaultBackend())
 	if err != nil {
@@ -47,16 +48,24 @@ func (DEADBEA7) Waveforms(path string) (map[string][]byte, error) {
 }
 
 type generated struct {
-	err  error
-	once sync.Once
-	tags map[string][]byte
+	err     error
+	once    sync.Once
+	retryAt time.Time
+	tags    map[string][]byte
 }
 
-const generatedTracks = 32
+const (
+	generatedTracks = 32
+	retryGeneration = time.Minute
+)
 
 func (l *Library) generated(id uint32, path string) (map[string][]byte, error) {
 	l.mu.Lock()
 	g, ok := l.cache[id]
+	if ok && !g.retryAt.IsZero() && time.Now().After(g.retryAt) {
+		ok = false
+		l.recent = slices.DeleteFunc(l.recent, func(r uint32) bool { return r == id })
+	}
 	if !ok {
 		if l.cache == nil {
 			l.cache = map[uint32]*generated{}
@@ -73,9 +82,8 @@ func (l *Library) generated(id uint32, path string) (map[string][]byte, error) {
 	g.once.Do(func() { g.tags, g.err = l.Generator.Waveforms(path) })
 	if g.err != nil {
 		l.mu.Lock()
-		if l.cache[id] == g {
-			delete(l.cache, id)
-			l.recent = slices.DeleteFunc(l.recent, func(r uint32) bool { return r == id })
+		if g.retryAt.IsZero() {
+			g.retryAt = time.Now().Add(retryGeneration)
 		}
 		l.mu.Unlock()
 	}

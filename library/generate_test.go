@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/DEADBA5E/L1NK/dbserver"
 	"github.com/DEADBA5E/L1NK/masterdb"
@@ -92,7 +93,7 @@ func TestWaveforms(t *testing.T) {
 			tracks   int
 		}{
 			{calls: 1, name: "one-generation-per-track", requests: []string{"DAT", "EXT", "2EX", "EXT"}, tracks: 1},
-			{calls: 3, err: errors.New("drive not mounted"), name: "failures-retry", requests: []string{"DAT", "EXT", "2EX"}, tracks: 1},
+			{calls: 1, err: errors.New("undecodable"), name: "failures-retry-later", requests: []string{"DAT", "EXT", "2EX"}, tracks: 1},
 			{calls: generatedTracks + 2, name: "bounded", requests: []string{"EXT"}, tracks: generatedTracks + 1},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -121,6 +122,13 @@ func TestWaveforms(t *testing.T) {
 					t.Fatalf("%d generations and %d cached, want %d generations", g.calls, len(l.cache), tc.calls)
 				}
 				if tc.err != nil {
+					l.cache[1].retryAt = time.Now().Add(-time.Second)
+					if _, err := l.tags(1, "EXT", "PWV3"); err == nil {
+						t.Fatal("tags without analysis or generation")
+					}
+					if g.calls != tc.calls+1 {
+						t.Fatalf("%d generations after the retry delay, want %d", g.calls, tc.calls+1)
+					}
 					return
 				}
 				reply, err := l.Handle(context.Background(), dbserver.Message{Args: []dbserver.Field{dbserver.Number(0), dbserver.Number(1), dbserver.Number(0x37565750), dbserver.Number(0x584532)}, Type: dbserver.TypeAnlzTag2EX})
