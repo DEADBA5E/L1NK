@@ -1,0 +1,160 @@
+package l1nk
+
+import (
+	"context"
+	"net"
+	"net/netip"
+	"strconv"
+
+	"github.com/DEADBA5E/L1NK/dbserver"
+	"github.com/DEADBA5E/L1NK/library"
+	"github.com/DEADBA5E/L1NK/masterdb"
+	"github.com/DEADBA5E/L1NK/nfs"
+	"github.com/cockroachdb/errors"
+)
+
+type Config struct {
+	DB            string
+	DiscoveryAddr string
+	Interface     string
+	Name          string
+	Number        byte
+	Share         string
+	Trace         func(event string)
+}
+
+type Link struct {
+	Addr      netip.Addr
+	Broadcast netip.Addr
+	MAC       [6]byte
+	Mask      netip.Addr
+}
+
+func InterfaceLink(name string) (Link, error) {
+	iface, err := net.InterfaceByName(name)
+	if err != nil {
+		return Link{}, errors.Wrap(err, "l1nk: interface")
+	}
+	if len(iface.HardwareAddr) != 6 {
+		return Link{}, errors.Newf("l1nk: %s has no MAC address", name)
+	}
+	addrs, err := iface.Addrs()
+	if err != nil {
+		return Link{}, errors.Wrap(err, "l1nk: interface addresses")
+	}
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok || n.IP.To4() == nil {
+			continue
+		}
+		ip, mask := n.IP.To4(), net.IP(n.Mask).To4()
+		var bcast [4]byte
+		for i := range bcast {
+			bcast[i] = ip[i] | ^mask[i]
+		}
+		return Link{
+			Addr: netip.AddrFrom4([4]byte(ip)), Broadcast: netip.AddrFrom4(bcast), MAC: [6]byte(iface.HardwareAddr),
+			Mask: netip.AddrFrom4([4]byte(mask)),
+		}, nil
+	}
+	return Link{}, errors.Newf("l1nk: %s has no IPv4 address", name)
+}
+
+type tracer struct {
+	handler dbserver.Handler
+	trace   func(string)
+}
+
+func (t tracer) Handle(ctx context.Context, req dbserver.Message) (dbserver.Reply, error) {
+	reply, err := t.handler.Handle(ctx, req)
+	event := "db " + strconv.FormatUint(uint64(req.Type), 16)
+	for _, a := range req.Args {
+		event += " " + strconv.FormatUint(uint64(a.Number), 16)
+	}
+	if err != nil {
+		event += " error: " + err.Error()
+	}
+	t.trace(event)
+	return reply, err
+}
+
+func Serve(ctx context.Context, cfg Config) error {
+	trace := cfg.Trace
+	if trace == nil {
+		trace = func(string) {}
+	}
+	link, err := InterfaceLink(cfg.Interface)
+	if err != nil {
+		return err
+	}
+	db, err := masterdb.Open(cfg.DB)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	lib := &library.Library{Share: cfg.Share, Source: db}
+	if err := lib.Load(); err != nil {
+		return err
+	}
+	tracks, playlists := lib.Counts()
+	trace("library " + strconv.Itoa(tracks) + " tracks, " + strconv.Itoa(playlists) + " playlists")
+	addr := link.Addr.String()
+	discoveryAddr := cfg.DiscoveryAddr
+	if discoveryAddr == "" {
+		discoveryAddr = "0.0.0.0"
+	}
+	discovery, err := net.ListenPacket("udp4", net.JoinHostPort(discoveryAddr, strconv.Itoa(DiscoveryPort)))
+	if err != nil {
+		return errors.Wrap(err, "l1nk: discovery port")
+	}
+	media, err := net.ListenPacket("udp4", net.JoinHostPort(addr, strconv.Itoa(MediaPort)))
+	if err != nil {
+		_ = discovery.Close()
+		return errors.Wrap(err, "l1nk: media port")
+	}
+	query, err := net.Listen("tcp4", net.JoinHostPort(addr, strconv.Itoa(dbserver.PortQueryPort)))
+	if err != nil {
+		_ = discovery.Close()
+		_ = media.Close()
+		return errors.Wrap(err, "l1nk: port query")
+	}
+	dbl, err := net.Listen("tcp4", net.JoinHostPort(addr, "0"))
+	if err != nil {
+		_ = discovery.Close()
+		_ = media.Close()
+		_ = query.Close()
+		return errors.Wrap(err, "l1nk: database port")
+	}
+	fs := &nfs.Server{
+		Addrs: []netip.Addr{link.Addr}, Files: lib.Files(), Groups: []string{link.Addr.String() + "/" + link.Mask.String()},
+		NFSPort: nfs.NFSPort, PortmapPort: nfs.PortmapPort,
+	}
+	if err := fs.Listen(); err != nil {
+		_ = discovery.Close()
+		_ = media.Close()
+		_ = query.Close()
+		_ = dbl.Close()
+		return err
+	}
+	announcer := &Announcer{
+		Addr: link.Addr, Broadcast: link.Broadcast, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
+		Playlists: playlists, Tracks: tracks,
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errs := make(chan error, 3)
+	go func() { errs <- announcer.Serve(ctx, discovery.(*net.UDPConn), media.(*net.UDPConn)) }()
+	go func() {
+		errs <- (&dbserver.Server{Device: cfg.Number, Handler: tracer{handler: lib, trace: trace}}).Serve(ctx, query, dbl)
+	}()
+	go func() { errs <- fs.Serve(ctx) }()
+	trace("serving " + strconv.Itoa(tracks) + " tracks as " + cfg.Name + " on " + addr)
+	var first error
+	for range 3 {
+		if err := <-errs; err != nil && first == nil {
+			first = err
+			cancel()
+		}
+	}
+	return first
+}

@@ -1,0 +1,40 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+
+	"github.com/DEADBA5E/L1NK"
+	"github.com/DEADBA5E/L1NK/masterdb"
+)
+
+func main() {
+	home, _ := os.UserHomeDir()
+	host, _ := os.Hostname()
+	cfg := l1nk.Config{}
+	number := flag.Uint("number", 0x29, "Pro DJ Link device number; CDJ-3000s list a computer as a rekordbox source from 0x29")
+	flag.StringVar(&cfg.DB, "db", filepath.Join(home, masterdb.DefaultPath), "rekordbox master.db")
+	flag.StringVar(&cfg.DiscoveryAddr, "discovery", "", "address to bind UDP 50000 on, such as the broadcast address when rekordbox holds the port")
+	flag.StringVar(&cfg.Interface, "interface", "en0", "network interface the players are on")
+	flag.StringVar(&cfg.Name, "name", host, "name players show for this source")
+	flag.StringVar(&cfg.Share, "share", filepath.Join(home, masterdb.DefaultShare), "rekordbox share folder holding the analysis files")
+	verbose := flag.Bool("v", false, "log each request")
+	flag.Parse()
+	cfg.Number = byte(*number)
+	cfg.Trace = func(event string) {
+		if *verbose || event[:3] != "db " {
+			fmt.Fprintln(os.Stderr, "l1nk:", event)
+		}
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := l1nk.Serve(ctx, cfg); err != nil {
+		fmt.Fprintln(os.Stderr, "l1nk:", err)
+		os.Exit(1)
+	}
+}
