@@ -10,6 +10,12 @@ github.com/DEADBA5E/L1NK/dbserver_test
       footer
       item
       setup
+  TestServer
+    Session
+      blob
+      menu
+      setup
+      unknown
 github.com/DEADBA5E/L1NK_test
   TestDiscovery
     Devices
