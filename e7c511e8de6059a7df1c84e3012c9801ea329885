@@ -1,0 +1,42 @@
+{
+  "base": "6932b4dc14986aeb87e8e97fd5d43c6fee1c4ab5",
+  "commit": "64257e3297d85587db66b879ddad7401ff013f71",
+  "cost_usd": 1.3411755,
+  "findings": [
+    {
+      "file": "library/generate.go",
+      "line": 84,
+      "message": "When generation fails, overlay returns the tags from the analysis file together with a non-nil error. Callers (convertedReply, anlzTag, wavePreview) check the error first and drop those tags. In generate mode every DAT and EXT request goes through generation, and in auto mode so does any file missing even one waveform tag. So a track DEADBEA7 can't decode also loses its beat grid, seek index and its rekordbox waveforms (PQT2 too). On a generation error, return tags with fileErr and trace the generation error, rather than failing the whole request.",
+      "severity": "blocking"
+    },
+    {
+      "file": "library/generate_test.go",
+      "line": 168,
+      "message": "TestGeneratedParity calls t.Errorf whenever any byte differs. The commit message says one WIRED track differs from rekordbox in 3 bytes, so this contract test fails on the dataset it was written for. Either allow and record that known difference, or don't claim the test passes.",
+      "severity": "blocking"
+    },
+    {
+      "file": "library/generate.go",
+      "line": 64,
+      "message": "sync.Once caches errors for good as well as successes. A transient failure, such as an external drive not mounted yet or a file still being copied, stops that track from ever getting generated waveforms until l1nk restarts. The cache also has no size limit and keeps every generated tag set (MBs per track) for the whole session. Consider not caching errors, and bounding or evicting entries.",
+      "severity": "advice"
+    },
+    {
+      "file": "library/generate.go",
+      "line": 73,
+      "message": "Generation is triggered for any DAT request, including beat-grid (0x2204) and seek-index (0x2504) requests that can't use waveform tags. Generation runs synchronously while the player waits on its connection, so a full decode can stall a plain beat-grid request, and in generate mode it happens on every track load. Only generate when the requested tag is a waveform tag.",
+      "severity": "advice"
+    },
+    {
+      "file": "library/generate.go",
+      "line": 92,
+      "message": "out[n] = gen[n] is set even when the generator didn't produce tag n. The key then exists with a nil value, and anlzTag answers with status 0 and an empty tag blob instead of the 'not found' reply. Only copy tags that exist in gen.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds DEADBEA7 waveform generation, selected with `-waveforms`, for tracks with no analysis file or with waveform tags missing, cached once per track. The idea is sound, but a failed decode throws away tags read from the analysis file. The opt-in parity test also fails on the very data the commit message describes.",
+  "tree": "e7c511e8de6059a7df1c84e3012c9801ea329885",
+  "version": 1
+}
