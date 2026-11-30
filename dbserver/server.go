@@ -25,6 +25,7 @@ type Item struct {
 	Label2   string
 	Label3   string
 	Number   uint32
+	Number2  uint32
 	Number3  uint32
 	Number4  uint32
 	Position uint32
@@ -32,13 +33,28 @@ type Item struct {
 	Unknown  uint32
 }
 
+const maxLabel = 255
+
+func clip(s string) string {
+	units := utf16.Encode([]rune(s))
+	if len(units) <= maxLabel {
+		return s
+	}
+	units = units[:maxLabel]
+	if utf16.IsSurrogate(rune(units[maxLabel-1])) {
+		units = units[:maxLabel-1]
+	}
+	return string(utf16.Decode(units))
+}
+
 func labelLen(s string) uint32 { return uint32(len(utf16.Encode([]rune(s)))+1) * 2 }
 
 func (it Item) Message(txid uint32) Message {
+	it.Label, it.Label2, it.Label3 = clip(it.Label), clip(it.Label2), clip(it.Label3)
 	return Message{Args: []Field{
 		Number(it.Number), Number(it.ID), Number(labelLen(it.Label)), String(it.Label),
 		Number(labelLen(it.Label2)), String(it.Label2), Number(it.Type), Number(it.Flags),
-		Number(it.Artwork), Number(it.Position), Number(it.Unknown), Number(0),
+		Number(it.Artwork), Number(it.Position), Number(it.Unknown), Number(it.Number2),
 		Number(it.Number3), Number(labelLen(it.Label3)), String(it.Label3), Number(it.Number4),
 	}, TxID: txid, Type: TypeItem}
 }
