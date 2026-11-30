@@ -1,0 +1,48 @@
+{
+  "base": "6932b4dc14986aeb87e8e97fd5d43c6fee1c4ab5",
+  "commit": "936c72ab83134579ba27efdafc5570dc55f1149f",
+  "cost_usd": 1.2534226999999998,
+  "findings": [
+    {
+      "file": "library/library.go",
+      "line": 83,
+      "message": "Files() hands every non-empty FolderPath to nfs.Server, and nfs.tree rejects any path that is not absolute. rekordbox libraries can hold streaming tracks (SoundCloud, TIDAL, Beatport) whose FolderPath is likely not an absolute file path, which would make l1nk.Serve fail with \"nfs: ... is not an absolute path\". Skip paths that are not absolute, or tracks with no local file, instead of failing the whole server.",
+      "severity": "blocking"
+    },
+    {
+      "file": "cmd/dbprobe/main.go",
+      "line": 89,
+      "message": "os.Exit(1) inside run skips the deferred stop() and c.Close(). With -db, the decrypted master.db copy is then never removed from its temp directory whenever differences are found. Return an error or exit status from run so the deferred cleanup runs.",
+      "severity": "advice"
+    },
+    {
+      "file": "library/menus.go",
+      "line": 462,
+      "message": "entryRows keys positions by track ID. A track that appears twice in a playlist or history shows the same (last) position on both rows instead of its own entry number. Carry the position with each entry, for example in a parallel slice, rather than in a map by ID.",
+      "severity": "advice"
+    },
+    {
+      "file": "oracle/diff.go",
+      "line": 64,
+      "message": "An exception with a Rows matcher excuses the whole record once the rows match up to order, including any difference in Replies or Types. sameRowsOutOfOrder also returns true when the rows are identical, so a changed Available count or reply type on 0x1003/0x1004 is reported as known instead of as a DIFF. Apply the exception only to the row-order detail.",
+      "severity": "advice"
+    },
+    {
+      "file": "library/anlz.go",
+      "line": 161,
+      "message": "Hot cue colors always come from a fixed palette indexed by slot. The cue's own Color and ColorTableIndex from djmdCue are ignored for hot cues, so hot cue colors the user changed in rekordbox would probably not reach the players. Confirm this against a capture with recolored hot cues, or use the stored color.",
+      "severity": "advice"
+    },
+    {
+      "file": "library/data.go",
+      "line": 131,
+      "message": "artwork looks up the requested ID in djmdContent first and only then in djmdAlbum. An album artwork request whose ID matches a track ID returns that track's image. Rare with rekordbox's random IDs, but the item type is known when building the rows, so the lookup could be made unambiguous.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "This commit range adds L1NK's LINK server: dbserver, masterdb, library, nfs, announcer and the l1nk command, plus the rekordbox comparison oracle, dbprobe and the contract inventory. Most of it is sound, but one library entry with an unexpected path, such as a streaming track, can stop l1nk from starting at all, and the probe tool can leave a decrypted copy of the library on disk.",
+  "tree": "a64d3fe7a7f3e32d49b65810b69059d5176beda2",
+  "version": 1
+}
