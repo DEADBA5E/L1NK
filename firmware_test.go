@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -36,11 +37,10 @@ func slotSetting(root string, slot int, key string) (string, error) {
 }
 
 func TestFirmwareDiscovery(t *testing.T) {
-	app := os.Getenv("L1NK_EMULATOR")
-	if app == "" {
-		t.Skip("set L1NK_EMULATOR and L1NK_SLOT_DIR for emulator tests")
+	app, root := os.Getenv("L1NK_EMULATOR"), os.Getenv("L1NK_SLOT_DIR")
+	if app == "" || root == "" {
+		t.Skip("set L1NK_EMULATOR to the cdj3k-emu binary and L1NK_SLOT_DIR to its slot folder; set L1NK_DISCOVERY_ADDRESS to the decks' broadcast address, such as 169.254.255.255, when another app holds UDP port 50000")
 	}
-	root := os.Getenv("L1NK_SLOT_DIR")
 	t.Run("Discovery", func(t *testing.T) {
 		for i, version := range []string{"3.22", "3.30"} {
 			t.Run(version, func(t *testing.T) { testFirmware(t, app, root, i+3, version) })
@@ -115,15 +115,17 @@ func testFirmware(t *testing.T, app, root string, slot int, version string) {
 		if mac == "" || !strings.EqualFold(net.HardwareAddr(device.MAC[:]).String(), mac) {
 			continue
 		}
-		if device.Model != "CDJ-3000" || device.Number < 1 || device.Number > 6 {
+		if device.Model != "CDJ-3000" || device.Kind != l1nk.Player {
 			t.Fatalf("unexpected player %+v", device)
 		}
 		if first.Model == "" {
 			first = device
 			continue
 		}
-		if first != device || len(discovery.Devices()) != 1 {
-			t.Fatalf("after repeat announcement: %+v", discovery.Devices())
+		players := discovery.Players()
+		i := slices.IndexFunc(players, func(player l1nk.Device) bool { return player.MAC == device.MAC })
+		if i < 0 || players[i] != device || device.Number != first.Number || device.Address != first.Address {
+			t.Fatalf("after repeat announcement of %+v: %+v", first, players)
 		}
 		t.Logf("twice discovered player %d (%s) at %s", device.Number, mac, device.Address)
 		break
