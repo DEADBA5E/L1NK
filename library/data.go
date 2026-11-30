@@ -232,7 +232,7 @@ func (l *Library) anlzTag(req dbserver.Message) (dbserver.Reply, error) {
 	}
 	t, ok := tags[tag]
 	if !ok {
-		return blobReply(req.Type, replyAnlzTag, statusNone, nil, 0), errors.Wrap(ErrNoTag, tag)
+		return blobReply(req.Type, replyAnlzTag, statusNone, nil, 0), nil
 	}
 	return blobReply(req.Type, replyAnlzTag, 0, tagBlob(t), 1), nil
 }

@@ -252,17 +252,18 @@ func TestLibrary(t *testing.T) {
 	})
 	t.Run("Missing", func(t *testing.T) {
 		for _, tc := range []struct {
-			name string
-			req  dbserver.Message
+			fails bool
+			name  string
+			req   dbserver.Message
 		}{
-			{name: "tag", req: request(0x2c04, 0x1080401, 7, 0x35565750, 0x545845)},
-			{name: "track", req: request(0x2204, 0x1080401, 404)},
-			{name: "no-analysis", req: request(0x2904, 0x1080401, 8, 0)},
+			{fails: false, name: "tag", req: request(0x2c04, 0x1080401, 7, 0x35565750, 0x545845)},
+			{fails: true, name: "track", req: request(0x2204, 0x1080401, 404)},
+			{fails: true, name: "no-analysis", req: request(0x2904, 0x1080401, 8, 0)},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				r, err := fixture(t).Handle(context.Background(), tc.req)
-				if err == nil {
-					t.Fatal("no error")
+				if (err != nil) != tc.fails {
+					t.Fatalf("error %v, want failure %v", err, tc.fails)
 				}
 				if len(blob(t, r)) != 0 {
 					t.Fatalf("reply %+v", r)
