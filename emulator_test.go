@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/DEADBA5E/L1NK"
+	"github.com/DEADBA5E/L1NK/catalog"
 	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/masterdb"
 )
@@ -83,12 +84,13 @@ func TestEmulatorLink(t *testing.T) {
 	if testing.Short() {
 		t.Skip("loads a track on an emulated CDJ-3000")
 	}
-	app, db, iface := os.Getenv("L1NK_EMULATOR"), os.Getenv("L1NK_MASTERDB"), os.Getenv("L1NK_INTERFACE")
-	if app == "" || db == "" || iface == "" {
-		t.Skip("set L1NK_EMULATOR, L1NK_MASTERDB and L1NK_INTERFACE, and quit rekordbox, to load a track from L1NK on an emulated CDJ-3000")
+	app, iface := os.Getenv("L1NK_EMULATOR"), os.Getenv("L1NK_INTERFACE")
+	if app == "" || iface == "" {
+		t.Skip("set L1NK_EMULATOR, L1NK_INTERFACE and L1NK_MASTERDB or L1NK_CATALOG, and quit rekordbox, to load a track from L1NK on an emulated CDJ-3000")
 	}
 	t.Run("Load", func(t *testing.T) {
 		for _, tc := range []struct {
+			catalog   bool
 			name      string
 			number    byte
 			playlist  string
@@ -98,14 +100,47 @@ func TestEmulatorLink(t *testing.T) {
 			{name: "3.22", number: 0x11, playlist: "Wired", slot: 3, waveforms: library.WaveformsLibrary},
 			{name: "3.30", number: 0x11, playlist: "Wired", slot: 4, waveforms: library.WaveformsLibrary},
 			{name: "3.30-generated", number: 0x11, playlist: "Wired", slot: 4, waveforms: library.WaveformsGenerate},
+			{catalog: true, name: "3.30-catalog", number: 0x11, playlist: "Set", slot: 4, waveforms: library.WaveformsLibrary},
 		} {
-			t.Run(tc.name, func(t *testing.T) { testEmulatorLoad(t, app, db, iface, tc.playlist, tc.slot, tc.number, tc.waveforms) })
+			t.Run(tc.name, func(t *testing.T) {
+				cfg, track := emulatorSource(t, tc.catalog, tc.playlist)
+				cfg.Interface, cfg.Name, cfg.Number, cfg.Waveforms = iface, "L1NK", tc.number, tc.waveforms
+				testEmulatorLoad(t, app, iface, tc.slot, cfg, track)
+			})
 		}
 	})
 }
 
-func testEmulatorLoad(t *testing.T, app, db, iface, playlist string, slot int, number byte, waveforms library.Waveforms) {
-	track := firstTrack(t, db, playlist)
+func emulatorSource(t *testing.T, fromCatalog bool, playlist string) (l1nk.Config, uint32) {
+	t.Helper()
+	if !fromCatalog {
+		db := os.Getenv("L1NK_MASTERDB")
+		if db == "" {
+			t.Skip("set L1NK_MASTERDB to serve the rekordbox library")
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l1nk.Config{DB: db, Share: filepath.Join(home, masterdb.DefaultShare)}, firstTrack(t, db, playlist)
+	}
+	dir := os.Getenv("L1NK_CATALOG")
+	if dir == "" {
+		t.Skip("set L1NK_CATALOG to serve a catalog synced with l1nk -sync")
+	}
+	c, err := catalog.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := c.Playlist(playlist)
+	if !ok || len(p.Tracks) == 0 {
+		t.Skipf("no %q playlist with tracks in %s", playlist, dir)
+	}
+	return l1nk.Config{Share: c.Dir, Source: c}, p.Tracks[0]
+}
+
+func testEmulatorLoad(t *testing.T, app, iface string, slot int, cfg l1nk.Config, track uint32) {
+	number := cfg.Number
 	emu := exec.Command(app, "--instance", strconv.Itoa(slot), "--ephemeral", "--headless", "--dev")
 	if err := emu.Start(); err != nil {
 		t.Fatal(err)
@@ -144,26 +179,17 @@ func testEmulatorLoad(t *testing.T, app, db, iface, playlist string, slot int, n
 		out, _ := d.ctl("sh", "ip -4 -o addr show eth0")
 		addr = inet.FindStringSubmatch(out)
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
 	events := make(chan string, 4096)
 	var seen []string
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
-	go func() {
-		served <- l1nk.Serve(ctx, l1nk.Config{
-			DB: db, Interface: iface, Name: "L1NK", Number: number, Share: filepath.Join(home, masterdb.DefaultShare),
-			Trace: func(e string) {
-				select {
-				case events <- e:
-				default:
-				}
-			},
-			Waveforms: waveforms,
-		})
-	}()
+	cfg.Trace = func(e string) {
+		select {
+		case events <- e:
+		default:
+		}
+	}
+	go func() { served <- l1nk.Serve(ctx, cfg) }()
 	defer func() {
 		cancel()
 		if err := <-served; err != nil {
