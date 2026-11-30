@@ -1,0 +1,48 @@
+{
+  "base": "f40830ba3a9989ef7b407d6cc3607dab2912f551",
+  "commit": "43b3df4de7c6f0dbece0a219f0f8bb70bac3b1b7",
+  "cost_usd": 0.2278233,
+  "findings": [
+    {
+      "file": "firmware_test.go",
+      "line": 109,
+      "message": "The test checks the firmware of instance `slot` (3 or 4) and launches that instance, but reads the MAC to match from instance `slot+4` (7 or 8). The test will either never match and hang until the 100s deadline, or pass by matching some other emulator's player, so the firmware version it claims to cover is never actually verified. Read the MAC from `slot`.",
+      "severity": "blocking"
+    },
+    {
+      "file": "firmware_test.go",
+      "line": 110,
+      "message": "The `mac` setting is read again for every packet, and any read error is swallowed by `continue`. A missing or mistyped setting looks like a 100s read timeout instead of a clear failure. Read the MAC once, before the loop, and fail with `t.Fatal` if it is missing.",
+      "severity": "blocking"
+    },
+    {
+      "file": "firmware_test.go",
+      "line": 57,
+      "message": "When `L1NK_DISCOVERY_ADDRESS` is set, the socket binds to that specific address. On Linux and macOS, a UDP socket bound to a unicast address does not receive broadcasts, and keepalives are broadcast, so this mode is likely to see nothing. Also, `SO_REUSEADDR` is only set in this branch, and it isn't enough on macOS to share the port. Consider always binding to the wildcard address and setting `SO_REUSEPORT` where port sharing is the goal.",
+      "severity": "advice"
+    },
+    {
+      "file": "l1nk.go",
+      "line": 51,
+      "message": "Devices are added to the map but never expire or get removed. `Devices()` keeps reporting players that have left the network, and it returns them in random map order. A discovery API usually ages out devices that stop sending keepalives; at least sort the result by `Number` so callers get a stable order.",
+      "severity": "advice"
+    },
+    {
+      "file": "go.mod",
+      "line": 9,
+      "message": "`github.com/cockroachdb/errors` and `golang.org/x/sys` are now imported directly by `firmware_test.go`, but `go.mod` still marks them `// indirect`. Run `go mod tidy` so the module file reflects the real dependencies.",
+      "severity": "advice"
+    },
+    {
+      "file": "43b3df4",
+      "line": 0,
+      "message": "The commit adds the package's first public API (`Discovery`, `Device`, `DiscoveryPort`), but the message only talks about test coverage across firmware releases. Rewrite it as a release note: users can now listen for Pro DJ Link keepalives and list discovered players with their number, model, MAC and address. Mention the firmware coverage as supporting detail.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds a Discovery type that reads Pro DJ Link keepalive packets on port 50000 and tracks devices by MAC. It also adds a loopback unit test and an opt-in emulator test for CDJ-3000 firmware 3.22 and 3.30. The parser looks right, but the emulator test matches the player against a MAC read from a different instance's settings than the one it launches.",
+  "tree": "7e2eeefdcf61715dec2c5f8d2d7787ff5a6ae994",
+  "version": 1
+}
