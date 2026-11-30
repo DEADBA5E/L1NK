@@ -1,0 +1,30 @@
+{
+  "base": "27e3b40c6e69c71c729085c8e10c70b088d627f0",
+  "commit": "e60f6af1ef9fb2e67694ff3aa3ad085edb844828",
+  "cost_usd": 0.7997303,
+  "findings": [
+    {
+      "file": "catalog/sync.go",
+      "line": 204,
+      "message": "Track IDs from the provider go straight into catalog paths (`/anlz/\u003cname\u003e/\u003cid\u003e/…` here and `/artwork/\u003cname\u003e/\u003cid\u003e.jpg` at line 247), but the fetched file name is checked with `provider.Within`. An ID containing `/` or `..` writes outside the catalog's directories or fails the artwork write. Reject or escape such IDs the same way Within rejects bad file names.",
+      "severity": "advice"
+    },
+    {
+      "file": "catalog/sync.go",
+      "line": 129,
+      "message": "If a playlist lists the same track twice, two workers both see a track without audio and fetch and analyze it at the same time, into the same file. If one fails, `forget` removes the shared entry and the other worker's final update finds nothing. The playlist then points at a track ID missing from the index. Remove duplicate track IDs before starting the workers.",
+      "severity": "advice"
+    },
+    {
+      "file": "cmd/l1nk/main.go",
+      "line": 98,
+      "message": "If one `-sync` names a provider plugin that is missing, `syncAll` returns at once. The remaining `-sync` requests never run and the failures already collected are dropped. Record that error like a failed sync and go on to the next one.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds go-plugin music providers, a JSON catalog of synced provider playlists that DEADBEA7 analyzes, and serving that catalog in place of master.db. It is sound overall, with two edge cases in how sync handles plugin-supplied track IDs.",
+  "tree": "06657ed3841cbbd184557469885ec429887c3e9d",
+  "version": 1
+}
