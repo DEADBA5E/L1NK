@@ -26,6 +26,33 @@ github.com/DEADBA5E/L1NK/dbserver_test
       menu
       setup
       unknown
+github.com/DEADBA5E/L1NK/library
+  TestRules
+    Collation
+      accent-after-ascii
+      accents-by-code-point
+      case
+      cjk-last
+      digits-after-letters
+      letter-before-digit
+      letters
+      punctuation-before-accent
+      space-after-letters
+    Neighbors
+      abm-0
+      abm-1
+      abm-2
+      b-2
+    Search
+      first-1000-added
+      signed-order
+    Smart
+      all
+      and
+      contains
+      or
+      range
+      unknown
 github.com/DEADBA5E/L1NK/library_test
   TestLibrary
     Cues

@@ -21,13 +21,40 @@ type source struct {
 	tracks    []masterdb.Track
 }
 
-func (s source) Cues(id uint32) ([]masterdb.Cue, error) { return s.cues[id], nil }
+func (s source) AllCues(id uint32) ([]masterdb.Cue, error) { return s.cues[id], nil }
 
 func (s source) Entries(id uint32) ([]masterdb.Entry, error) { return s.entries[id], nil }
 
 func (s source) Playlists() ([]masterdb.Playlist, error) { return s.playlists, nil }
 
 func (s source) Tracks() ([]masterdb.Track, error) { return s.tracks, nil }
+
+func (s source) All(string) ([]masterdb.Named, error) { return nil, nil }
+
+func (s source) Categories() ([]masterdb.Category, error) {
+	return []masterdb.Category{
+		{Class: -128, Disable: 1, ID: 1, Name: "GENRE"},
+		{Class: -127, ID: 2, Name: "ARTIST", Seq: 1},
+		{Class: -124, ID: 5, Name: "PLAYLIST", Seq: 5},
+		{Class: -86, Disable: 2, ID: 26, Name: "MATCHING", Seq: 8},
+		{Class: -112, ID: 17, Name: "FOLDER", Seq: 9},
+	}, nil
+}
+
+func (s source) Colors() ([]masterdb.Color, error) {
+	return []masterdb.Color{{Comment: "Pink", ID: 1, SortKey: 1}, {Comment: "Red", ID: 2, SortKey: 2}}, nil
+}
+
+func (s source) Histories() ([]masterdb.History, error) { return nil, nil }
+
+func (s source) HistoryEntries(uint32) ([]masterdb.Entry, error) { return nil, nil }
+
+func (s source) ImagePath(table string, id uint32) (string, error) {
+	if table == "djmdContent" && id == 7 {
+		return "/PIONEER/Artwork/abc/artwork.jpg", nil
+	}
+	return "", nil
+}
 
 func tag(name string, header int, body []byte) []byte {
 	b := []byte(name)
@@ -122,7 +149,7 @@ func TestLibrary(t *testing.T) {
 			verify func(t *testing.T, items []dbserver.Item)
 		}{
 			{name: "root", req: request(0x1000, 0x1010401, 0, 0xffffff), verify: func(t *testing.T, items []dbserver.Item) {
-				if len(items) != 8 || items[4].Label != "￺PLAYLIST￻" || items[4].Type != 0x84 {
+				if len(items) != 3 || items[1].Label != "￺PLAYLIST￻" || items[1].Type != 0x84 || items[2].ID != 26 {
 					t.Fatalf("root %+v", items)
 				}
 			}},
