@@ -93,6 +93,9 @@ func ReadField(r io.Reader) (Field, error) {
 		}
 		n := binary.BigEndian.Uint32(v[:])
 		if f.Kind == KindString {
+			if n > maxField/2 {
+				return f, errors.Newf("dbserver: string of %d characters", n)
+			}
 			n *= 2
 		}
 		if n > maxField {

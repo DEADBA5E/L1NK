@@ -11,6 +11,10 @@ github.com/DEADBA5E/L1NK/dbserver_test
       item
       setup
   TestServer
+    PortQuery
+      short
+      too-long
+      wrong-name
     Session
       blob
       menu

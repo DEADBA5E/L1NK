@@ -36,7 +36,7 @@ type client struct {
 	txid uint32
 }
 
-func dial(t *testing.T) (*client, uint16) {
+func serve(t *testing.T) string {
 	t.Helper()
 	query, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -55,7 +55,38 @@ func dial(t *testing.T) (*client, uint16) {
 			t.Error(err)
 		}
 	})
-	q, err := net.Dial("tcp4", query.Addr().String())
+	return query.Addr().String()
+}
+
+func portQuery(t *testing.T, addr string, query []byte) (uint16, error) {
+	t.Helper()
+	q, err := net.Dial("tcp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	if err := q.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Write(query); err != nil {
+		return 0, err
+	}
+	var port [2]byte
+	if _, err := io.ReadFull(q, port[:]); err != nil {
+		return 0, err
+	}
+	return binary.BigEndian.Uint16(port[:]), nil
+}
+
+func goodQuery() []byte {
+	name := append([]byte("RemoteDBServer"), 0)
+	return append(binary.BigEndian.AppendUint32(nil, uint32(len(name))), name...)
+}
+
+func dial(t *testing.T) (*client, uint16) {
+	t.Helper()
+	addr := serve(t)
+	q, err := net.Dial("tcp4", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,6 +187,26 @@ func TestServer(t *testing.T) {
 					t.Fatal("no port")
 				}
 				tc.run(t, c)
+			})
+		}
+	})
+	t.Run("PortQuery", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			query []byte
+		}{
+			{name: "short", query: append(binary.BigEndian.AppendUint32(nil, 5), "Remot"...)},
+			{name: "wrong-name", query: append(binary.BigEndian.AppendUint32(nil, 15), "SomethingElse!\x00"...)},
+			{name: "too-long", query: binary.BigEndian.AppendUint32(nil, 1<<20)},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				addr := serve(t)
+				if port, err := portQuery(t, addr, tc.query); err == nil {
+					t.Fatalf("answered bad query with port %d", port)
+				}
+				if port, err := portQuery(t, addr, goodQuery()); err != nil || port == 0 {
+					t.Fatalf("server stopped answering: port %d, %v", port, err)
+				}
 			})
 		}
 	})

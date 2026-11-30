@@ -183,7 +183,7 @@ func (a *Announcer) Reply(packet []byte, from netip.Addr) (netip.Addr, []byte) {
 		if len(packet) < 48 || packet[43] != a.Number {
 			return netip.Addr{}, nil
 		}
-		return netip.AddrFrom4([4]byte(packet[36:40])), a.mediaReply()
+		return from, a.mediaReply()
 	case typeLinkQuery:
 		return from, a.linkInfo()
 	case typeNameQuery:

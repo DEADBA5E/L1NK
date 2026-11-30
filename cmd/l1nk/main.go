@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/DEADBA5E/L1NK"
@@ -27,7 +28,7 @@ func main() {
 	flag.Parse()
 	cfg.Number = byte(*number)
 	cfg.Trace = func(event string) {
-		if *verbose || event[:3] != "db " {
+		if *verbose || !strings.HasPrefix(event, "db ") {
 			fmt.Fprintln(os.Stderr, "l1nk:", event)
 		}
 	}

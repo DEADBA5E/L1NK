@@ -2,6 +2,7 @@ package dbserver
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"io"
@@ -78,7 +79,11 @@ func (s *Server) Serve(ctx context.Context, query, db net.Listener) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	defer func() {
+		cancel()
+		_ = query.Close()
+		_ = db.Close()
+	}()
 	go func() {
 		<-ctx.Done()
 		_ = query.Close()
@@ -90,6 +95,10 @@ func (s *Server) Serve(ctx context.Context, query, db net.Listener) error {
 			c, err := l.Accept()
 			if err != nil {
 				errs <- err
+				return
+			}
+			if ctx.Err() != nil {
+				_ = c.Close()
 				return
 			}
 			wg.Go(func() {
@@ -122,7 +131,7 @@ func answerPortQuery(c net.Conn, port uint16) error {
 	if _, err := io.ReadFull(c, name); err != nil {
 		return err
 	}
-	if string(name[:len(portQueryName)]) != portQueryName {
+	if !bytes.HasPrefix(name, []byte(portQueryName)) {
 		return errors.Newf("dbserver: port query for %q", name)
 	}
 	_, err := c.Write(binary.BigEndian.AppendUint16(nil, port))
@@ -157,7 +166,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) error {
 			out = render(out, req, menu)
 		default:
 			reply, err := s.Handler.Handle(ctx, req)
-			if err != nil {
+			if err != nil && reply.Menu == nil && len(reply.Messages) == 0 {
 				reply = Reply{Menu: []Item{}}
 			}
 			if reply.Menu != nil {
