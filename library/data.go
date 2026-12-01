@@ -18,6 +18,7 @@ const (
 	replyBeatGrid    = 0x4602
 	replyCues        = 0x4e02
 	replySeekIndex   = 0x4502
+	replyUserInfo    = 0x4d02
 	replyWaveDetail  = 0x4a02
 	replyWavePreview = 0x4402
 )
@@ -34,6 +35,7 @@ const (
 	reqSeekIndex  = 0x2504
 	reqUserInfo   = 0x3006
 	statusNone    = 0x32
+	userInfoSize  = 0xa0
 )
 
 type dataFunc func(*Library, dbserver.Message) (dbserver.Reply, error)
@@ -53,7 +55,9 @@ var data = map[uint16]dataFunc{
 	0x2b04: (*Library).cues,
 	0x2c04: (*Library).anlzTag,
 	0x2d04: (*Library).anlzTag,
-	0x3006: ack(reqUserInfo),
+	0x3006: func(*Library, dbserver.Message) (dbserver.Reply, error) {
+		return blobReply(reqUserInfo, replyUserInfo, 0, make([]byte, userInfoSize)), nil
+	},
 	0x3100: func(*Library, dbserver.Message) (dbserver.Reply, error) { return available(reqOffset, noOffset), nil },
 }
 

@@ -203,6 +203,7 @@ func TestLibrary(t *testing.T) {
 			}},
 			{name: "seek-index", req: request(0x2504, 0x1080401, 7), want: []byte{0xe9, 0x0b, 0, 0, 0x6b, 0x28, 0, 0}},
 			{name: "wave-preview", req: request(0x2004, 0x1080401, 0, 7, 0), want: []byte{2, 5, 0x1f, 1, 7, 0, 0, 0, 0}},
+			{name: "user-info", req: request(0x3006, 0x1090401), want: make([]byte, 0xa0)},
 			{name: "wave-detail", req: request(0x2904, 0x1080401, 7, 0), want: []byte{2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0x96, 0, 0, 0, 1, 0, 0, 0, 0xe0, 0xe1}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {

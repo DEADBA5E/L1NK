@@ -97,6 +97,7 @@ github.com/DEADBA5E/L1NK/library_test
       seek-index
       tag-2ex
       tag-padded
+      user-info
       wave-detail
       wave-preview
     Menu
