@@ -50,6 +50,7 @@ func main() {
 		return nil
 	})
 	verbose := flag.Bool("v", false, "log each request")
+	color := flag.String("waveform-color", "3band", "waveform colour players draw, which they take from L1NK when they link: blue, rgb or 3band")
 	waveforms := flag.String("waveforms", "auto", "where waveforms come from: library (rekordbox's analysis files), generate (DEADBEA7, from the audio), or auto (the files, generating what is missing)")
 	flag.Parse()
 	modes := map[string]library.Waveforms{"auto": library.WaveformsAuto, "generate": library.WaveformsGenerate, "library": library.WaveformsLibrary}
@@ -58,6 +59,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "l1nk: -waveforms must be auto, library or generate")
 		os.Exit(2)
 	}
+	colors := map[string]l1nk.WaveformColor{"3band": l1nk.Waveform3Band, "blue": l1nk.WaveformBlue, "rgb": l1nk.WaveformRGB}
+	waveColor, ok := colors[*color]
+	if !ok {
+		fmt.Fprintln(os.Stderr, "l1nk: -waveform-color must be blue, rgb or 3band")
+		os.Exit(2)
+	}
+	cfg.WaveformColor = waveColor
 	cfg.Waveforms = mode
 	cfg.Number = byte(*number)
 	cfg.Trace = func(event string) {

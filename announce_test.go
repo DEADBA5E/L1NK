@@ -19,6 +19,7 @@ func announcer() *l1nk.Announcer {
 		Number:    0x11,
 		Playlists: 13,
 		Tracks:    1537,
+		Waveform:  l1nk.Waveform3Band,
 	}
 }
 
@@ -62,7 +63,7 @@ func TestAnnouncer(t *testing.T) {
 			},
 			{
 				check: func(t *testing.T, b []byte) {
-					want := []byte{1, 1, 0x11, 0, 36, 0x11, 4, 0, 0, 0x12, 0x34, 0x56, 0x78, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0}
+					want := []byte{1, 1, 0x11, 0, 36, 0x11, 4, 0, 0, 0x12, 0x34, 0x56, 0x78, 0, 0, 0, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 0}
 					if len(b) != 72 || b[10] != 0x47 || !bytes.Equal(b[31:58], want) {
 						t.Fatalf("link info % x", b)
 					}

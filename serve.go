@@ -22,6 +22,7 @@ type Config struct {
 	Share         string
 	Source        library.Source
 	Trace         func(event string)
+	WaveformColor WaveformColor
 	Waveforms     library.Waveforms
 }
 
@@ -143,7 +144,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	}
 	announcer := &Announcer{
 		Addr: link.Addr, Broadcast: link.Broadcast, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
-		Playlists: playlists, Trace: trace, Tracks: tracks,
+		Playlists: playlists, Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
