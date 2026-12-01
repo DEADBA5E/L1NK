@@ -1,5 +1,7 @@
 github.com/DEADBA5E/C0DE v0.0.0-20261130145941-12776eef98a9 h1:EVyjQUDx7+PpyzgNWSNSGxCXe7BSRh3XWM6tOt45rjg=
 github.com/DEADBA5E/C0DE v0.0.0-20261130145941-12776eef98a9/go.mod h1:5c/G1daXGJ4aEGsqz44V9Wb2W9JH0fe3eAvqYJ7ExPI=
+github.com/DEADBA5E/C0DE v0.0.0-20261201173357-b5ad1c010aa0 h1:QwVAhmhL3fV2y6rkMO7EbTqsvSX7anbdUgJhFGTMvSk=
+github.com/DEADBA5E/C0DE v0.0.0-20261201173357-b5ad1c010aa0/go.mod h1:QMpRuAx8w0PviOBvlQGovrtlVhKpPxcNWGphgKf6jPE=
 github.com/DEADBA5E/DEADBEA7 v0.0.0-20261130221625-df4a2dd54c28 h1:bsk1QvLYcp8tyqWlgzv4gVLj0NvMRzNRRZtT6myM/L4=
 github.com/DEADBA5E/DEADBEA7 v0.0.0-20261130221625-df4a2dd54c28/go.mod h1:PaiSxcHTF3y14fjEh8BCrgAa7r7qtvqTt1JiLzxD6CY=
 github.com/bufbuild/protocompile v0.14.1 h1:iA73zAf/fyljNjQKwYzUHD6AD4R8KMasmwa/FBatYVw=
@@ -87,8 +89,12 @@ github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+
 github.com/stretchr/testify v1.7.2/go.mod h1:R6va5+xMeoiuVRoj+gSkQ7d3FALtqAAGI1FQKckRals=
 github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
+github.com/tailscale/hujson v0.0.0-20261128205455-cb690bbf4833 h1:m7a30wJ45djC/ls5amVj1TymLhb/pO+n3fG+Cjm05nY=
+github.com/tailscale/hujson v0.0.0-20261128205455-cb690bbf4833/go.mod h1:8/zr1Tv0+cKpVtGCEB/7YfRXr2TszsMxMXLaT8YuBgU=
 github.com/yuin/goldmark v1.1.27/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=
 github.com/yuin/goldmark v1.2.1/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=
+github.com/yuin/goldmark v1.8.7 h1:XT/tNqCIbabh0ln675w4x3dv04kQBKi8NwYqi9IJaxI=
+github.com/yuin/goldmark v1.8.7/go.mod h1:ip/1k0VRfGynBgxOz0yCqHrbZXhcjxyuS66Brc7iBKg=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
 go.uber.org/goleak v1.3.0/go.mod h1:CoHD4mav9JJNrW/WLlf7HGZPjdw8EucARQHekz1X6bE=
 golang.org/x/crypto v0.0.0-20190308221718-c2843e01d9a2/go.mod h1:djNgcEr1/C05ACkg1iLfiJU5Ep61QUkGW8qpdssI0+w=
