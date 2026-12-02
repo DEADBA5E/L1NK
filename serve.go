@@ -20,7 +20,9 @@ type Config struct {
 	Name          string
 	Number        byte
 	Share         string
+	Source        library.Source
 	Trace         func(event string)
+	WaveformColor WaveformColor
 	Waveforms     library.Waveforms
 }
 
@@ -88,12 +90,15 @@ func Serve(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	db, err := masterdb.Open(cfg.DB)
-	if err != nil {
-		return err
+	lib := &library.Library{Share: cfg.Share, Source: cfg.Source, Trace: trace, Waveforms: cfg.Waveforms}
+	if lib.Source == nil {
+		db, err := masterdb.Open(cfg.DB)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		lib.Generator, lib.Source = library.DEADBEA7{}, db
 	}
-	defer db.Close()
-	lib := &library.Library{Generator: library.DEADBEA7{}, Share: cfg.Share, Source: db, Trace: trace, Waveforms: cfg.Waveforms}
 	if err := lib.Load(); err != nil {
 		return err
 	}
@@ -139,7 +144,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	}
 	announcer := &Announcer{
 		Addr: link.Addr, Broadcast: link.Broadcast, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
-		Playlists: playlists, Trace: trace, Tracks: tracks,
+		Playlists: playlists, Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

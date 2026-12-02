@@ -14,23 +14,32 @@ import (
 )
 
 const (
-	ComputerType   = 4
-	KeepAlive      = 1500 * time.Millisecond
-	MediaPort      = 50002
-	RekordboxSlot  = 4
-	StatusInterval = 100 * time.Millisecond
-	deviceName     = "rekordbox"
-	packetMagic    = "Qspt1WmJOL"
-	typeHello      = 0x16
-	typeLinkInfo   = 0x47
-	typeLinkQuery  = 0x46
-	typeLoadTrack  = 0x19
-	typeMediaQuery = 0x05
-	typeMediaReply = 0x06
-	typeName       = 0x11
-	typeNameQuery  = 0x10
-	typeStatus     = 0x29
-	typeStatusCDJ  = 0x0a
+	ComputerType        = 4
+	KeepAlive           = 1500 * time.Millisecond
+	MediaPort           = 50002
+	RekordboxSlot       = 4
+	StatusInterval      = 100 * time.Millisecond
+	deviceName          = "rekordbox"
+	packetMagic         = "Qspt1WmJOL"
+	typeHello           = 0x16
+	typeLinkInfo        = 0x47
+	typeLinkQuery       = 0x46
+	typeLoadTrack       = 0x19
+	typeMediaQuery      = 0x05
+	typeMediaReply      = 0x06
+	typeName            = 0x11
+	typeNameQuery       = 0x10
+	typeStatus          = 0x29
+	typeStatusCDJ       = 0x0a
+	waveformColorOffset = 50
+)
+
+type WaveformColor byte
+
+const (
+	Waveform3Band WaveformColor = 4
+	WaveformBlue  WaveformColor = 1
+	WaveformRGB   WaveformColor = 3
 )
 
 type Announcer struct {
@@ -42,6 +51,7 @@ type Announcer struct {
 	Playlists int
 	Trace     func(event string)
 	Tracks    int
+	Waveform  WaveformColor
 	failing   bool
 	mu        sync.Mutex
 	players   map[netip.Addr]bool
@@ -153,6 +163,9 @@ func (a *Announcer) mediaReply() []byte {
 func (a *Announcer) linkInfo() []byte {
 	b := a.mediaPacket(typeLinkInfo, 72)
 	copy(b[36:], []byte{a.Number, RekordboxSlot, 0, 0, 0x12, 0x34, 0x56, 0x78, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+	if a.Waveform != 0 {
+		b[waveformColorOffset] = byte(a.Waveform)
+	}
 	return b
 }
 

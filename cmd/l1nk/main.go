@@ -11,9 +11,17 @@ import (
 	"syscall"
 
 	"github.com/DEADBA5E/L1NK"
+	"github.com/DEADBA5E/L1NK/catalog"
 	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/masterdb"
+	"github.com/DEADBA5E/L1NK/provider"
+	"github.com/cockroachdb/errors"
 )
+
+type syncSpec struct {
+	match    string
+	provider string
+}
 
 func main() {
 	home, _ := os.UserHomeDir()
@@ -25,7 +33,24 @@ func main() {
 	flag.StringVar(&cfg.Interface, "interface", "en0", "network interface the players are on")
 	flag.StringVar(&cfg.Name, "name", host, "name players show for this source")
 	flag.StringVar(&cfg.Share, "share", filepath.Join(home, masterdb.DefaultShare), "rekordbox share folder holding the analysis files")
+	var catalogDefault, assetsDefault string
+	if support, err := os.UserConfigDir(); err == nil {
+		catalogDefault, assetsDefault = filepath.Join(support, "L1NK", "catalog"), filepath.Join(support, "L1NK", "deadbea7-assets")
+	}
+	catalogDir := flag.String("catalog", catalogDefault, "L1NK's own library of synced provider playlists, served instead of master.db with -sync or when set")
+	assetDir := flag.String("assets", assetsDefault, "DEADBEA7 asset pack (deadbea7 assets -out) that analyzes synced tracks")
+	workers := flag.Int("workers", 4, "tracks to fetch and analyze at once while syncing")
+	var syncs []syncSpec
+	flag.Func("sync", "sync a provider playlist into the catalog before serving, as PROVIDER:WORDS (the newest playlist whose name has those words) or PROVIDER:ID; repeatable", func(v string) error {
+		name, match, ok := strings.Cut(v, ":")
+		if !ok || name == "" || match == "" {
+			return errors.New("want PROVIDER:PLAYLIST")
+		}
+		syncs = append(syncs, syncSpec{match: match, provider: name})
+		return nil
+	})
 	verbose := flag.Bool("v", false, "log each request")
+	color := flag.String("waveform-color", "3band", "waveform colour players draw, which they take from L1NK when they link: blue, rgb or 3band")
 	waveforms := flag.String("waveforms", "auto", "where waveforms come from: library (rekordbox's analysis files), generate (DEADBEA7, from the audio), or auto (the files, generating what is missing)")
 	flag.Parse()
 	modes := map[string]library.Waveforms{"auto": library.WaveformsAuto, "generate": library.WaveformsGenerate, "library": library.WaveformsLibrary}
@@ -34,6 +59,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "l1nk: -waveforms must be auto, library or generate")
 		os.Exit(2)
 	}
+	colors := map[string]l1nk.WaveformColor{"3band": l1nk.Waveform3Band, "blue": l1nk.WaveformBlue, "rgb": l1nk.WaveformRGB}
+	waveColor, ok := colors[*color]
+	if !ok {
+		fmt.Fprintln(os.Stderr, "l1nk: -waveform-color must be blue, rgb or 3band")
+		os.Exit(2)
+	}
+	cfg.WaveformColor = waveColor
 	cfg.Waveforms = mode
 	cfg.Number = byte(*number)
 	cfg.Trace = func(event string) {
@@ -43,8 +75,57 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	catalogSet := len(syncs) > 0
+	flag.Visit(func(f *flag.Flag) { catalogSet = catalogSet || f.Name == "catalog" })
+	if catalogSet {
+		if *catalogDir == "" || (len(syncs) > 0 && *assetDir == "") {
+			fmt.Fprintln(os.Stderr, "l1nk: no config folder for the default catalog and assets; set -catalog and -assets")
+			os.Exit(2)
+		}
+		c, err := catalog.Open(*catalogDir)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "l1nk:", err)
+			os.Exit(1)
+		}
+		if err := syncAll(ctx, c, syncs, &catalog.DEADBEA7{Assets: *assetDir}, *workers, cfg.Trace); err != nil {
+			fmt.Fprintln(os.Stderr, "l1nk:", err)
+		}
+		cfg.Share, cfg.Source, cfg.Waveforms = c.Dir, c, library.WaveformsLibrary
+	}
 	if err := l1nk.Serve(ctx, cfg); err != nil {
 		fmt.Fprintln(os.Stderr, "l1nk:", err)
 		os.Exit(1)
 	}
+}
+
+func syncAll(ctx context.Context, c *catalog.Catalog, syncs []syncSpec, a catalog.Analyzer, workers int, trace func(string)) error {
+	providers := map[string]provider.Provider{}
+	defer func() {
+		for _, p := range providers {
+			_ = p.Close()
+		}
+	}()
+	var failed []string
+	for _, s := range syncs {
+		p, ok := providers[s.provider]
+		if !ok {
+			var err error
+			if p, err = provider.Open(s.provider); err != nil {
+				failed = append(failed, err.Error())
+				continue
+			}
+			providers[s.provider] = p
+		}
+		pl, err := c.Sync(ctx, catalog.Sync{Analyzer: a, Match: s.match, Name: s.provider, Provider: p, Trace: trace, Workers: workers})
+		if err != nil {
+			failed = append(failed, err.Error())
+		}
+		if pl.ID != 0 {
+			trace(fmt.Sprintf("synced %s playlist %q: %d tracks", s.provider, pl.Name, len(pl.Tracks)))
+		}
+	}
+	if len(failed) > 0 {
+		return errors.Newf("sync: %s", strings.Join(failed, "; "))
+	}
+	return nil
 }

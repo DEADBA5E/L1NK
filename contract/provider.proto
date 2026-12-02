@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package l1nk.provider.v1;
+
+option go_package = "github.com/DEADBA5E/L1NK/provider/pb";
+
+// A music provider: the playlists a user has on a streaming service, their
+// tracks, and each track's audio fetched into a directory the host owns.
+service Provider {
+  rpc Info(InfoRequest) returns (InfoResponse);
+  rpc Playlists(PlaylistsRequest) returns (PlaylistsResponse);
+  rpc Tracks(TracksRequest) returns (TracksResponse);
+  rpc Fetch(FetchRequest) returns (FetchResponse);
+}
+
+message InfoRequest {}
+
+message InfoResponse {
+  string name = 1;
+  string version = 2;
+}
+
+message PlaylistsRequest {}
+
+message Playlist {
+  string id = 1;
+  string name = 2;
+  int64 created_unix = 3;
+  int64 updated_unix = 4;
+  int32 tracks = 5;
+}
+
+message PlaylistsResponse {
+  repeated Playlist playlists = 1;
+}
+
+message TracksRequest {
+  string playlist_id = 1;
+}
+
+// Durations are milliseconds; artwork is an http(s) URL of a square JPEG.
+message Track {
+  string id = 1;
+  string title = 2;
+  string artist = 3;
+  string album = 4;
+  int64 duration_ms = 5;
+  int32 number = 6;
+  int32 year = 7;
+  string isrc = 8;
+  string artwork = 9;
+  string label = 10;
+}
+
+message TracksResponse {
+  repeated Track tracks = 1;
+}
+
+// The provider writes the track's audio into dir and returns the file's name
+// within it. The host owns dir; the provider must not write elsewhere.
+message FetchRequest {
+  string track_id = 1;
+  string dir = 2;
+}
+
+message FetchResponse {
+  string file = 1;
+}
