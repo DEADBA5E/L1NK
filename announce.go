@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strconv"
 	"sync"
 	"time"
 	"unicode/utf16"
@@ -22,6 +23,7 @@ const (
 	deviceName          = "rekordbox"
 	packetMagic         = "Qspt1WmJOL"
 	typeHello           = 0x16
+	typeKeyStatus       = 0x10
 	typeLinkInfo        = 0x47
 	typeLinkQuery       = 0x46
 	typeLoadTrack       = 0x19
@@ -183,6 +185,16 @@ func (a *Announcer) statusPacket() []byte {
 	return b
 }
 
+func (a *Announcer) keyStatusPacket() []byte {
+	b := make([]byte, 52)
+	copy(b, packetMagic)
+	b[10] = typeKeyStatus
+	copy(b[11:31], deviceName)
+	b[31] = 1
+	binary.BigEndian.PutUint16(b[32:], uint16(a.Number))
+	return b
+}
+
 func (a *Announcer) helloPacket() []byte {
 	b := a.mediaPacket(typeHello, 48)
 	binary.BigEndian.PutUint16(b[34:], 0)
@@ -272,9 +284,26 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 		tick := time.NewTicker(StatusInterval)
 		defer tick.Stop()
 		for {
-			if _, err := a.send(media, a.statusPacket(), to); err != nil {
+			pkt := a.statusPacket()
+			if _, err := a.send(media, pkt, to); err != nil {
 				errs <- errors.Wrap(err, "announce: status")
 				return
+			}
+			keyPkt := a.keyStatusPacket()
+			for _, host := range rxKeys.peers() {
+				k, ok := rxKeys.get(host)
+				if !ok {
+					continue
+				}
+				addr, err := netip.ParseAddr(host)
+				if err != nil {
+					continue
+				}
+				enc := make([]byte, len(keyPkt))
+				if k.Crypt(enc, keyPkt) != nil {
+					continue
+				}
+				_, _ = a.send(media, enc, net.UDPAddrFromAddrPort(netip.AddrPortFrom(addr, MediaPort)))
 			}
 			select {
 			case <-ctx.Done():
@@ -351,17 +380,37 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			if err != nil {
 				continue
 			}
-			a.observe(buf[:n])
-			to, reply := a.Reply(buf[:n], from.Addr().Unmap())
+			pkt := buf[:n]
+			host := from.Addr().Unmap().String()
+			if _, keyed := rxKeys.get(host); keyed {
+				if dec, ok := rxKeys.decrypt(host, buf[:n]); ok {
+					pkt = dec
+					if a.Trace != nil && len(pkt) > 10 {
+						a.Trace("media rx type=" + strconv.FormatUint(uint64(pkt[10]), 16) + " len=" + strconv.Itoa(len(pkt)))
+					}
+				} else if a.Trace != nil {
+					a.Trace("media rx UNDECRYPTABLE len=" + strconv.Itoa(n) + " from " + host)
+				}
+			}
+			a.observe(pkt)
+			to, reply := a.Reply(pkt, from.Addr().Unmap())
 			if reply == nil {
 				continue
 			}
 			replies := [][]byte{reply}
-			if buf[10] == typeNameQuery {
+			if len(pkt) > 10 && pkt[10] == typeNameQuery {
 				replies = append(replies, a.helloPacket())
 			}
+			tk, tkeyed := rxKeys.get(to.String())
 			for _, r := range replies {
-				if _, err := a.send(media, r, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, MediaPort))); err != nil {
+				out := r
+				if tkeyed {
+					enc := make([]byte, len(r))
+					if tk.Crypt(enc, r) == nil {
+						out = enc
+					}
+				}
+				if _, err := a.send(media, out, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, MediaPort))); err != nil {
 					errs <- errors.Wrap(err, "announce: media reply")
 					return
 				}

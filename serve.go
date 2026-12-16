@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"strconv"
 
+	"github.com/DEADBA5E/L1NK/cabinet"
 	"github.com/DEADBA5E/L1NK/dbserver"
 	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/masterdb"
@@ -14,6 +15,7 @@ import (
 )
 
 type Config struct {
+	Cabinet       string
 	DB            string
 	DiscoveryAddr string
 	Interface     string
@@ -152,15 +154,28 @@ func Serve(ctx context.Context, cfg Config) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	errs := make(chan error, 3)
+	workers := 3
+	errs := make(chan error, 4)
 	go func() { errs <- announcer.Serve(ctx, discovery.(*net.UDPConn), media.(*net.UDPConn)) }()
 	go func() {
 		errs <- (&dbserver.Server{Device: cfg.Number, Handler: tracer{handler: lib, trace: trace}}).Serve(ctx, query, dbl)
 	}()
 	go func() { errs <- fs.Serve(ctx) }()
+	if cfg.Cabinet != "" {
+		cab, err := cabinet.Load(cfg.Cabinet)
+		if err != nil {
+			return err
+		}
+		control, err := net.Listen("tcp4", net.JoinHostPort(addr, strconv.Itoa(ControlPort)))
+		if err != nil {
+			return errors.Wrap(err, "l1nk: control port")
+		}
+		workers++
+		go func() { errs <- serveControl(ctx, control, cab, trace) }()
+	}
 	trace("serving " + strconv.Itoa(tracks) + " tracks as " + cfg.Name + " on " + addr)
 	var first error
-	for range 3 {
+	for range workers {
 		if err := <-errs; err != nil && first == nil {
 			first = err
 			cancel()
