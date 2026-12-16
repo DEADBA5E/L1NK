@@ -1,0 +1,48 @@
+{
+  "base": "6932b4dc14986aeb87e8e97fd5d43c6fee1c4ab5",
+  "commit": "f4ac7879fc18c20319d5c12ab89a15316cc3e972",
+  "cost_usd": 1.1685448,
+  "findings": [
+    {
+      "file": "dbserver/server.go",
+      "line": 125,
+      "message": "`name[:len(portQueryName)]` panics when the client's length prefix is under 14 bytes, because `name` is only `size` bytes long. The panic happens in an unrecovered goroutine, so one 5-byte TCP packet to port 12523 from any host on the network kills the whole `l1nk` process. Check `len(name) \u003e= len(portQueryName)` first, or use `bytes.HasPrefix`.",
+      "severity": "blocking"
+    },
+    {
+      "file": "dbserver/server.go",
+      "line": 161,
+      "message": "When the handler returns an error, its reply is thrown away and replaced with an empty menu, so the player gets a 0x4000 'available' message instead of the matching reply type. For example, a missing analysis tag should get 0x4f02 with an empty blob. `library` builds those empty-blob replies on purpose and its Missing tests check for them, but they never reach the wire. Either send the handler's reply when it has one, or stop building error replies in `library`.",
+      "severity": "advice"
+    },
+    {
+      "file": "dbserver/server.go",
+      "line": 95,
+      "message": "If one listener fails, `Serve` returns: `cancel` runs, then `wg.Wait`. The listeners are closed asynchronously in the AfterFunc, so the other accept loop can still accept a connection and call `wg.Go` while `Wait` is running. That breaks the WaitGroup rule that adds must happen before `Wait`. Close both listeners before waiting, or stop new `wg.Go` calls once ctx is done.",
+      "severity": "advice"
+    },
+    {
+      "file": "dbserver/field.go",
+      "line": 96,
+      "message": "For strings, `n *= 2` runs before the `maxField` check and overflows a uint32. A length such as 0x80000002 wraps to 4 bytes, gets past the check, and silently misaligns every message after it on that connection. Check the unit count against `maxField/2` before doubling.",
+      "severity": "advice"
+    },
+    {
+      "file": "announce.go",
+      "line": 186,
+      "message": "The media reply goes to an address read from the request body, not to the sender, so anyone can make L1NK send 192-byte replies to an arbitrary host by spoofing a 48-byte query. If rekordbox really answers that way, consider at least checking that the address is on the link's subnet.",
+      "severity": "advice"
+    },
+    {
+      "file": "cmd/l1nk/main.go",
+      "line": 30,
+      "message": "`event[:3]` panics on any trace event shorter than 3 bytes. Today's events are all longer, but nothing guarantees it; `strings.HasPrefix(event, \"db \")` is the idiomatic, safe form.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "This adds an `l1nk` command that serves the local rekordbox library to CDJ-3000s in LINK mode: device announcement, the database server, NFS track streaming, and an opt-in emulator test. One problem blocks it: any host on the network can crash the process with a short port query.",
+  "tree": "34ae48bb373bf882b539da16f6e821e8da2e725f",
+  "version": 1
+}

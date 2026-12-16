@@ -1,0 +1,24 @@
+{
+  "base": "6932b4dc14986aeb87e8e97fd5d43c6fee1c4ab5",
+  "commit": "84c58c9bef272ae13f897fd2230586dae9d59d17",
+  "cost_usd": 1.2796169999999998,
+  "findings": [
+    {
+      "file": "library/generate.go",
+      "line": 73,
+      "message": "A failed generation is dropped from the cache, so a track DEADBEA7 can never decode (unsupported or corrupt file) is decoded again on every waveform request. That is at least 5 synchronous decodes per deck load, each delaying a serial dbserver reply and each printing its own trace line. Consider caching the failure briefly, or only retrying errors that look transient (such as the file not being found).",
+      "severity": "advice"
+    },
+    {
+      "file": "library/generate.go",
+      "line": 34,
+      "message": "This `// !` comment says DEADBEA7 matches rekordbox's tags byte for byte. The commit and the parity test now record a known 3-byte PWV5/PWV7 difference, so the comment overstates parity and should be qualified.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The commit makes waveform generation failures fall back to the analysis files, and stops beat grid and seek index requests from triggering generation. It also caps the generated-waveform cache at 32 tracks and retries failed generations. The cache and locking logic look correct and tested; my main concern is the cost of retrying deterministic failures on every request.",
+  "tree": "4e85c10d094c9be9040c9c029c128afcf3e5da5e",
+  "version": 1
+}

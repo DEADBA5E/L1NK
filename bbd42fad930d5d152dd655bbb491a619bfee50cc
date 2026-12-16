@@ -1,0 +1,30 @@
+{
+  "base": "27e3b40c6e69c71c729085c8e10c70b088d627f0",
+  "commit": "496b6afcca663f3aaba4106ead2958525e8175c5",
+  "cost_usd": 0.7038063999999999,
+  "findings": [
+    {
+      "file": "cmd/l1nk/main.go",
+      "line": 53,
+      "message": "With 3band now the default, `-waveforms library` against a library analysed by an older rekordbox (no .2EX, so no PWV6/PWV7) answers every 3-band waveform request with 'none'. Decks that used to draw blue waveforms may now draw none. Either fall back to blue/rgb when the library has no .2EX tags, or warn about it in the flag help or the commit message.",
+      "severity": "advice"
+    },
+    {
+      "file": "announce_test.go",
+      "line": 22,
+      "message": "The test only covers Waveform3Band. Nothing checks that a zero WaveformColor still sends the old byte (1), which is what library users and the emulator test rely on, and the emulator e2e never sets WaveformColor, so decks switching to 3-band is never tested end to end.",
+      "severity": "advice"
+    },
+    {
+      "file": "catalog/sync.go",
+      "line": 197,
+      "message": "If a known track's audio or analysis file has gone missing and the refetch fails, forget returns early because Audio is still set. The stale entry stays in the index, and listed() serves it because it only checks Audio != \"\". The track drops out of this playlist, but Tracks() and other playlists still offer a file that doesn't exist. Use present() in listed(), or clear Audio and Analysis when a refetch fails.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change adds provider-plugin catalog syncing and makes L1NK tell players to draw 3-band waveforms (byte 50 of the link-info packet, set by -waveform-color, default 3band). The packet change is correct and tested, and the code looks safe overall. There are two edge cases worth fixing.",
+  "tree": "bbd42fad930d5d152dd655bbb491a619bfee50cc",
+  "version": 1
+}

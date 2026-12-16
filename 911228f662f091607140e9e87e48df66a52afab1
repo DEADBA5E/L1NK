@@ -1,0 +1,11 @@
+{
+  "base": "ec5793f61a88da08368441129d5949d6c3e51ae4",
+  "commit": "9f5a2df7937d05af5fc07e4aa805873774b4fdd9",
+  "cost_usd": 0.4724718,
+  "findings": [],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change makes L1NK a Go module that pins god. It adds agent and git hooks, check and gate CI workflows, an empty contract test inventory, and an empty root package so god's checks have code to run on. The gate workflow builds god from the base branch and never runs PR code under pull_request_target, so the change looks safe.",
+  "tree": "911228f662f091607140e9e87e48df66a52afab1",
+  "version": 1
+}
