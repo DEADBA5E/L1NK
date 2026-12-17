@@ -32,6 +32,7 @@ func main() {
 	flag.StringVar(&cfg.DiscoveryAddr, "discovery", "", "address to bind UDP 50000 on, such as the broadcast address when rekordbox holds the port")
 	flag.StringVar(&cfg.Interface, "interface", "en0", "network interface the players are on")
 	flag.StringVar(&cfg.Name, "name", host, "name players show for this source")
+	flag.BoolVar(&cfg.Rekordbox, "rekordbox", false, "announce as a rekordbox Link Export source (device 0x29) so the OMNIS-DUO browses in plaintext, instead of a CDJ")
 	flag.StringVar(&cfg.Share, "share", filepath.Join(home, masterdb.DefaultShare), "rekordbox share folder holding the analysis files")
 	var catalogDefault, assetsDefault string
 	if support, err := os.UserConfigDir(); err == nil {

@@ -49,6 +49,7 @@ type Announcer struct {
 	Name      string
 	Number    byte
 	Playlists int
+	Rekordbox bool
 	Trace     func(event string)
 	Tracks    int
 	Waveform  WaveformColor
@@ -252,6 +253,9 @@ func (a *Announcer) greet(conn *net.UDPConn, d Device) error {
 }
 
 func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *net.UDPConn) error {
+	if a.Rekordbox {
+		return a.serveRekordbox(ctx, discovery, media)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() {
