@@ -1,0 +1,54 @@
+{
+  "base": "857b76a965b092f8c6ceafb8abae9655150b18e9",
+  "commit": "18619afde3d8eb60e1a962d56e24c04cd8d2cc67",
+  "cost_usd": 0.3145931,
+  "findings": [
+    {
+      "file": "rekordbox.go",
+      "line": 159,
+      "message": "The goodbye loop only runs after ctx is cancelled, and by then the AfterFunc has already closed the discovery conn. Every rbGoodbye send therefore fails with ErrClosed, so players never get the goodbye. Each failed send also pushes onto errs (capacity 2, already filled by the two reader goroutines and drained only once), so the announcing goroutine blocks forever and leaks on every shutdown.",
+      "severity": "blocking"
+    },
+    {
+      "file": "rekordbox.go",
+      "line": 215,
+      "message": "rbRespond answers every 0x05 media query without checking that it targets device 0x29. The CDJ path's Reply does check packet[43] against a.Number. On a mixed network, L1NK answers queries meant for other players' USB/SD slots with its own library, which can make those slots show the wrong media.",
+      "severity": "advice"
+    },
+    {
+      "file": "rekordbox.go",
+      "line": 153,
+      "message": "a.Trace is called without a nil check, while rbRespond and the rest of Announcer guard it. Announcer is exported, so an Announcer{Rekordbox: true} with no Trace panics once it is online. The message also says \"device \" followed by the name, not the device number.",
+      "severity": "advice"
+    },
+    {
+      "file": "rekordbox.go",
+      "line": 155,
+      "message": "byte(peers.count() + 1) wraps past 255, where the CDJ path uses min(...,255). rbPeers also never forgets an IP, so players that leave the network are still counted in the keepalive.",
+      "severity": "advice"
+    },
+    {
+      "file": "rekordbox.go",
+      "line": 18,
+      "message": "rbDiscovery and rbHeader repeat the existing header() and mediaPacket() helpers, and rbDiscover re-parses keepalives that Discovery already handles. Rekordbox mode also silently ignores the Waveform setting in sync info. Reusing the shared builders, with the device type and number as parameters, would avoid two packet-layout codepaths that drift apart.",
+      "severity": "advice"
+    },
+    {
+      "file": "rekordbox.go",
+      "line": 0,
+      "message": "None of the new packets (claim, keepalive, host info, media response, sync info) or the rekordbox Serve path has a test. announce_test.go covers the CDJ equivalents, so a regression in these byte offsets would only show up on real hardware or in the emulator.",
+      "severity": "advice"
+    },
+    {
+      "file": "serve.go",
+      "line": 95,
+      "message": "-rekordbox silently overwrites any -number the user passed with 0x29, and dbserver then reports that device too. If a user sets both flags, their choice is dropped without warning; reject the combination or document that -rekordbox wins.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-5 claude-haiku-5-5",
+  "summary": "Adds a -rekordbox mode where L1NK announces itself as a rekordbox Link Export source (device 0x29) so the OMNIS-DUO browses over plaintext dbserver/NFS. The main path works, but the shutdown goodbye never gets sent and leaks a goroutine, media queries are answered whatever device they target, and none of the new packet code has tests.",
+  "tree": "b5362ae1adfbda337414e41c414c59702f82fb15",
+  "version": 1
+}
