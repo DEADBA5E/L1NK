@@ -17,6 +17,23 @@ func TestSession(t *testing.T) {
 		}
 	})
 
+	t.Run("ParseKey", func(t *testing.T) {
+		aesHex := "da5fa55d740b200a7c8f47e8cade09adf11101a1b1e4de588824657adb4701ea"
+		nonceHex := "05294440d8610506f19076c1"
+		k, err := ParseKey(aesHex + "\n" + nonceHex + "\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hex.EncodeToString(k.AES[:]) != aesHex || hex.EncodeToString(k.Nonce[:]) != nonceHex {
+			t.Fatalf("round-trip mismatch: %x %x", k.AES, k.Nonce)
+		}
+		for _, bad := range []string{"", aesHex, aesHex + " 00", "zz " + nonceHex} {
+			if _, err := ParseKey(bad); err == nil {
+				t.Fatalf("ParseKey(%q) accepted bad input", bad)
+			}
+		}
+	})
+
 	t.Run("Crypt", func(t *testing.T) {
 		var k Key
 		copy(k.AES[:], unhex(t, "da5fa55d740b200a7c8f47e8cade09adf11101a1b1e4de588824657adb4701ea"))

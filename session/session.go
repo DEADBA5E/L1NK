@@ -5,6 +5,8 @@ import (
 	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/hex"
+	"strings"
 
 	"github.com/cockroachdb/errors"
 )
@@ -29,6 +31,53 @@ func (k Key) Crypt(dst, src []byte) error {
 	iv[aes.BlockSize-1] = statusCounter
 	cipher.NewCTR(block, iv).XORKeyStream(dst, src)
 	return nil
+}
+
+func (k Key) gcm() (cipher.AEAD, error) {
+	block, err := aes.NewCipher(k.AES[:])
+	if err != nil {
+		return nil, errors.Wrap(err, "session: cipher")
+	}
+	return cipher.NewGCM(block)
+}
+
+func (k Key) Seal(plaintext []byte) ([]byte, error) {
+	g, err := k.gcm()
+	if err != nil {
+		return nil, err
+	}
+	return g.Seal(nil, k.Nonce[:], plaintext, nil), nil
+}
+
+func (k Key) Open(packet []byte) ([]byte, bool) {
+	g, err := k.gcm()
+	if err != nil {
+		return nil, false
+	}
+	pt, err := g.Open(nil, k.Nonce[:], packet, nil)
+	if err != nil {
+		return nil, false
+	}
+	return pt, true
+}
+
+func ParseKey(s string) (Key, error) {
+	f := strings.Fields(s)
+	if len(f) != 2 {
+		return Key{}, errors.New("session: want \"<aes-256-hex> <nonce-96-hex>\"")
+	}
+	aesKey, err := hex.DecodeString(f[0])
+	if err != nil || len(aesKey) != 32 {
+		return Key{}, errors.New("session: aes key must be 32 bytes of hex")
+	}
+	nonce, err := hex.DecodeString(f[1])
+	if err != nil || len(nonce) != 12 {
+		return Key{}, errors.New("session: nonce must be 12 bytes of hex")
+	}
+	var k Key
+	copy(k.AES[:], aesKey)
+	copy(k.Nonce[:], nonce)
+	return k, nil
 }
 
 func Derive(clientTrafficSecret, clientRandom, serverRandom []byte) Key {

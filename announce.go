@@ -186,7 +186,7 @@ func (a *Announcer) statusPacket() []byte {
 }
 
 func (a *Announcer) keyStatusPacket() []byte {
-	b := make([]byte, 52)
+	b := make([]byte, 36)
 	copy(b, packetMagic)
 	b[10] = typeKeyStatus
 	copy(b[11:31], deviceName)
@@ -289,21 +289,16 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 				errs <- errors.Wrap(err, "announce: status")
 				return
 			}
-			keyPkt := a.keyStatusPacket()
-			for _, host := range rxKeys.peers() {
-				k, ok := rxKeys.get(host)
-				if !ok {
-					continue
+			if sk, ok := rxKeys.staticKey(); ok {
+				if sealed, err := sk.Seal(a.keyStatusPacket()); err == nil {
+					for _, host := range rxKeys.peers() {
+						addr, err := netip.ParseAddr(host)
+						if err != nil {
+							continue
+						}
+						_, _ = a.send(media, sealed, net.UDPAddrFromAddrPort(netip.AddrPortFrom(addr, MediaPort)))
+					}
 				}
-				addr, err := netip.ParseAddr(host)
-				if err != nil {
-					continue
-				}
-				enc := make([]byte, len(keyPkt))
-				if k.Crypt(enc, keyPkt) != nil {
-					continue
-				}
-				_, _ = a.send(media, enc, net.UDPAddrFromAddrPort(netip.AddrPortFrom(addr, MediaPort)))
 			}
 			select {
 			case <-ctx.Done():
@@ -382,7 +377,7 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			}
 			pkt := buf[:n]
 			host := from.Addr().Unmap().String()
-			if _, keyed := rxKeys.get(host); keyed {
+			if n >= 10 && string(buf[:10]) != packetMagic {
 				if dec, ok := rxKeys.decrypt(host, buf[:n]); ok {
 					pkt = dec
 					if a.Trace != nil && len(pkt) > 10 {
@@ -401,12 +396,11 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			if len(pkt) > 10 && pkt[10] == typeNameQuery {
 				replies = append(replies, a.helloPacket())
 			}
-			tk, tkeyed := rxKeys.get(to.String())
+			sk, sealing := rxKeys.staticKey()
 			for _, r := range replies {
 				out := r
-				if tkeyed {
-					enc := make([]byte, len(r))
-					if tk.Crypt(enc, r) == nil {
+				if sealing {
+					if enc, err := sk.Seal(r); err == nil {
 						out = enc
 					}
 				}

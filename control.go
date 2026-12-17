@@ -21,8 +21,20 @@ import (
 const ControlPort = 50006
 
 type keyStore struct {
-	m  map[string][]session.Key
-	mu sync.Mutex
+	m      map[string][]session.Key
+	mu     sync.Mutex
+	static []session.Key
+}
+
+func (s *keyStore) addStatic(k session.Key) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, e := range s.static {
+		if e.AES == k.AES && e.Nonce == k.Nonce {
+			return
+		}
+	}
+	s.static = append(s.static, k)
 }
 
 func (s *keyStore) set(peer string, k session.Key) {
@@ -42,24 +54,41 @@ func (s *keyStore) set(peer string, k session.Key) {
 func (s *keyStore) get(peer string) (session.Key, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ks := s.m[peer]
-	if len(ks) == 0 {
-		return session.Key{}, false
+	if ks := s.m[peer]; len(ks) > 0 {
+		return ks[len(ks)-1], true
 	}
-	return ks[len(ks)-1], true
+	if len(s.static) > 0 {
+		return s.static[len(s.static)-1], true
+	}
+	return session.Key{}, false
 }
 
 func (s *keyStore) decrypt(peer string, ct []byte) ([]byte, bool) {
 	s.mu.Lock()
-	ks := append([]session.Key(nil), s.m[peer]...)
+	static := append([]session.Key(nil), s.static...)
+	derived := append([]session.Key(nil), s.m[peer]...)
 	s.mu.Unlock()
-	for i := len(ks) - 1; i >= 0; i-- {
+	for _, k := range static {
+		if dec, ok := k.Open(ct); ok && len(dec) >= 10 && string(dec[:10]) == packetMagic {
+			return dec, true
+		}
+	}
+	for i := len(derived) - 1; i >= 0; i-- {
 		dec := make([]byte, len(ct))
-		if ks[i].Crypt(dec, ct) == nil && len(dec) >= 10 && string(dec[:10]) == packetMagic {
+		if derived[i].Crypt(dec, ct) == nil && len(dec) >= 10 && string(dec[:10]) == packetMagic {
 			return dec, true
 		}
 	}
 	return nil, false
+}
+
+func (s *keyStore) staticKey() (session.Key, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.static) > 0 {
+		return s.static[len(s.static)-1], true
+	}
+	return session.Key{}, false
 }
 
 func (s *keyStore) peers() []string {

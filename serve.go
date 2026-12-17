@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/DEADBA5E/L1NK/cabinet"
@@ -11,6 +13,7 @@ import (
 	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/masterdb"
 	"github.com/DEADBA5E/L1NK/nfs"
+	"github.com/DEADBA5E/L1NK/session"
 	"github.com/cockroachdb/errors"
 )
 
@@ -165,6 +168,15 @@ func Serve(ctx context.Context, cfg Config) error {
 		cab, err := cabinet.Load(cfg.Cabinet)
 		if err != nil {
 			return err
+		}
+		if raw, err := os.ReadFile(filepath.Join(cfg.Cabinet, "link50002.key")); err == nil {
+			k, err := session.ParseKey(string(raw))
+			if err != nil {
+				return errors.Wrap(err, "l1nk: link50002.key")
+			}
+			rxKeys.addStatic(k)
+			keys.addStatic(k)
+			trace("loaded static 50002 key from cabinet")
 		}
 		control, err := net.Listen("tcp4", net.JoinHostPort(addr, strconv.Itoa(ControlPort)))
 		if err != nil {
