@@ -19,6 +19,7 @@ type Config struct {
 	Interface     string
 	Name          string
 	Number        byte
+	Rekordbox     bool
 	Share         string
 	Source        library.Source
 	Trace         func(event string)
@@ -90,6 +91,9 @@ func Serve(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	if cfg.Rekordbox {
+		cfg.Number = rekordboxDevice
+	}
 	lib := &library.Library{Share: cfg.Share, Source: cfg.Source, Trace: trace, Waveforms: cfg.Waveforms}
 	if lib.Source == nil {
 		db, err := masterdb.Open(cfg.DB)
@@ -144,7 +148,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	}
 	announcer := &Announcer{
 		Addr: link.Addr, Broadcast: link.Broadcast, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
-		Playlists: playlists, Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
+		Playlists: playlists, Rekordbox: cfg.Rekordbox, Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
