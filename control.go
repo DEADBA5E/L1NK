@@ -68,16 +68,26 @@ func (s *keyStore) decrypt(peer string, ct []byte) ([]byte, bool) {
 	static := append([]session.Key(nil), s.static...)
 	derived := append([]session.Key(nil), s.m[peer]...)
 	s.mu.Unlock()
-	for _, k := range static {
-		if dec, ok := k.Open(ct); ok && len(dec) >= 10 && string(dec[:10]) == packetMagic {
+	for i := len(derived) - 1; i >= 0; i-- {
+		if dec, ok := open(derived[i], ct); ok {
 			return dec, true
 		}
 	}
-	for i := len(derived) - 1; i >= 0; i-- {
-		dec := make([]byte, len(ct))
-		if derived[i].Crypt(dec, ct) == nil && len(dec) >= 10 && string(dec[:10]) == packetMagic {
+	for _, k := range static {
+		if dec, ok := open(k, ct); ok {
 			return dec, true
 		}
+	}
+	return nil, false
+}
+
+func open(k session.Key, ct []byte) ([]byte, bool) {
+	if dec, ok := k.Open(ct); ok && len(dec) >= 10 && string(dec[:10]) == packetMagic {
+		return dec, true
+	}
+	dec := make([]byte, len(ct))
+	if k.Crypt(dec, ct) == nil && len(dec) >= 10 && string(dec[:10]) == packetMagic {
+		return dec, true
 	}
 	return nil, false
 }

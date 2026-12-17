@@ -289,16 +289,21 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 				errs <- errors.Wrap(err, "announce: status")
 				return
 			}
-			if sk, ok := rxKeys.staticKey(); ok {
-				if sealed, err := sk.Seal(a.keyStatusPacket()); err == nil {
-					for _, host := range rxKeys.peers() {
-						addr, err := netip.ParseAddr(host)
-						if err != nil {
-							continue
-						}
-						_, _ = a.send(media, sealed, net.UDPAddrFromAddrPort(netip.AddrPortFrom(addr, MediaPort)))
-					}
+			keyPkt := a.keyStatusPacket()
+			for _, host := range rxKeys.peers() {
+				k, ok := rxKeys.get(host)
+				if !ok {
+					continue
 				}
+				addr, err := netip.ParseAddr(host)
+				if err != nil {
+					continue
+				}
+				sealed, err := k.Seal(keyPkt)
+				if err != nil {
+					continue
+				}
+				_, _ = a.send(media, sealed, net.UDPAddrFromAddrPort(netip.AddrPortFrom(addr, MediaPort)))
 			}
 			select {
 			case <-ctx.Done():
@@ -396,11 +401,12 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			if len(pkt) > 10 && pkt[10] == typeNameQuery {
 				replies = append(replies, a.helloPacket())
 			}
-			sk, sealing := rxKeys.staticKey()
+			tk, tkeyed := rxKeys.get(to.String())
 			for _, r := range replies {
 				out := r
-				if sealing {
-					if enc, err := sk.Seal(r); err == nil {
+				if tkeyed {
+					enc := make([]byte, len(r))
+					if tk.Crypt(enc, r) == nil {
 						out = enc
 					}
 				}
