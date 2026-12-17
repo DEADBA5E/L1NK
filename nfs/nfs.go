@@ -23,6 +23,9 @@ const (
 	PortmapPort = 50111
 )
 
+// ! maxRead matches rekordbox, which answers the OMNIS-DUO's 64512-byte reads in
+// ! full. The Duo's FLAC and AAC decoders fail on short reads (MP3 recovers), and
+// ! a full read plus the RPC header and 16-byte seal still fits one UDP datagram.
 const (
 	authNull       = 0
 	blockSize      = 4096
@@ -30,7 +33,7 @@ const (
 	call           = 0
 	fsid           = 1
 	garbageArgs    = 4
-	maxRead        = 32768
+	maxRead        = 64512
 	modeDir        = 0o040555
 	modeRegular    = 0o100444
 	mountNumber    = 100005
