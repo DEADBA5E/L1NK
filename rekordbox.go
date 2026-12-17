@@ -11,7 +11,10 @@ import (
 	"github.com/cockroachdb/errors"
 )
 
-const rekordboxDevice = 0x29
+const (
+	rekordboxDevice   = 0x29
+	typeSettingsQuery = 0x30
+)
 
 var rekordboxClaimDevices = []byte{0x11, 0x12, 0x29, 0x2a, 0x2b, 0x2c}
 
@@ -43,31 +46,35 @@ func (a *Announcer) rbClaim2(device, counter byte) []byte {
 }
 
 func (a *Announcer) rbGoodbye() []byte {
-	return rbDiscovery(0x08, append([]byte{rekordboxDevice}, a.Addr.AsSlice()...)...)
+	return rbDiscovery(0x08, append([]byte{a.Number}, a.Addr.AsSlice()...)...)
 }
 
 func (a *Announcer) rbKeepAlive(peers byte) []byte {
-	rest := append([]byte{rekordboxDevice, 0x01}, a.MAC[:]...)
+	rest := append([]byte{a.Number, 0x01}, a.MAC[:]...)
 	rest = append(rest, a.Addr.AsSlice()...)
-	return rbDiscovery(0x06, append(rest, peers, 0x01, 0x00, 0x00, 0x04, 0x08)...)
+	flags := byte(0x08)
+	if a.Encrypted {
+		flags |= 0x80
+	}
+	return rbDiscovery(0x06, append(rest, peers, 0x01, 0x00, 0x00, 0x04, flags)...)
 }
 
 func (a *Announcer) rbHostInfo() []byte {
-	b := rbHeader(0x11, 0x01, rekordboxDevice, 0x01, 0x04, rekordboxDevice, 0x01, 0x00, 0x00)
+	b := rbHeader(0x11, 0x01, a.Number, 0x01, 0x04, a.Number, 0x01, 0x00, 0x00)
 	b = append(b, make([]byte, 296-len(b))...)
 	copy(b[0x28:], utf16be(a.Name, len(b)-0x28))
 	return b
 }
 
 func (a *Announcer) rbLinkState() []byte {
-	b := rbHeader(0x16, 0x01, rekordboxDevice)
+	b := rbHeader(0x16, 0x01, a.Number)
 	return append(b, make([]byte, 48-len(b))...)
 }
 
 func (a *Announcer) rbMediaResponse(slot byte) []byte {
-	b := rbHeader(0x06, 0x01, rekordboxDevice, 0x00, 0x9c)
+	b := rbHeader(0x06, 0x01, a.Number, 0x00, 0x9c)
 	b = append(b, make([]byte, 192-len(b))...)
-	b[0x27] = rekordboxDevice
+	b[0x27] = a.Number
 	b[0x2b] = slot
 	copy(b[0x2c:0x6c], utf16be(a.Name, 0x40))
 	binary.BigEndian.PutUint16(b[0xa6:], uint16(min(a.Tracks, 0xffff)))
@@ -77,12 +84,12 @@ func (a *Announcer) rbMediaResponse(slot byte) []byte {
 }
 
 func (a *Announcer) rbSettings() []byte {
-	b := rbHeader(0x31, 0x03, rekordboxDevice, 0x00, 0x08, 0x06)
+	b := rbHeader(0x31, 0x03, a.Number, 0x00, 0x08, 0x06)
 	return append(b, make([]byte, 44-len(b))...)
 }
 
 func (a *Announcer) rbSyncInfo() []byte {
-	b := rbHeader(0x47, 0x01, rekordboxDevice, 0x00, 0x24, rekordboxDevice, 0x04, 0x00, 0x00, 0x12, 0x34, 0x56, 0x78, 0x00, 0x00, 0x00, 0x01)
+	b := rbHeader(0x47, 0x01, a.Number, 0x00, 0x24, a.Number, 0x04, 0x00, 0x00, 0x12, 0x34, 0x56, 0x78, 0x00, 0x00, 0x00, 0x01)
 	b = append(b, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01)
 	return append(b, make([]byte, 72-len(b))...)
 }
@@ -205,33 +212,67 @@ func (a *Announcer) rbRespond(ctx context.Context, media *net.UDPConn) error {
 		if err != nil {
 			continue
 		}
-		if n < 0x24 || string(buf[:10]) != packetMagic {
+		src := from.Addr().Unmap()
+		pkt := buf[:n]
+		var seal func([]byte) []byte
+		if n >= 10 && string(pkt[:10]) != packetMagic {
+			dec, s, ok := a.openMedia(src.String(), pkt)
+			if !ok || s == nil {
+				continue
+			}
+			pkt, seal = dec, s
+		}
+		if len(pkt) < 0x24 {
 			continue
 		}
-		src := from.Addr().Unmap()
-		switch buf[0x0a] {
-		case 0x05:
-			reply(a.rbMediaResponse(buf[0x2f]), src, "0x06 media response")
-		case 0x10:
-			reply(a.rbHostInfo(), src, "0x11 host info")
-			go a.rbLinkPulse(ctx, media, src)
-		case 0x30:
-			reply(a.rbSettings(), src, "0x31 settings")
-		case 0x46:
-			reply(a.rbSyncInfo(), src, "0x47 sync info")
+		a.observe(pkt)
+		b, label := a.rbReply(pkt)
+		if b == nil {
+			continue
+		}
+		if seal != nil {
+			b, label = seal(b), "sealed "+label
+		}
+		reply(b, src, label)
+		if pkt[0x0a] == typeNameQuery || pkt[0x0a] == typeSettingsQuery {
+			go a.rbLinkPulse(ctx, media, src, seal)
 		}
 	}
 }
 
-func (a *Announcer) rbLinkPulse(ctx context.Context, media *net.UDPConn, to netip.Addr) {
+func (a *Announcer) rbReply(pkt []byte) ([]byte, string) {
+	if len(pkt) < 0x24 {
+		return nil, ""
+	}
+	switch pkt[0x0a] {
+	case typeMediaQuery:
+		if len(pkt) < 0x30 {
+			return nil, ""
+		}
+		return a.rbMediaResponse(pkt[0x2f]), "0x06 media response"
+	case typeNameQuery:
+		return a.rbHostInfo(), "0x11 host info"
+	case typeSettingsQuery:
+		return a.rbSettings(), "0x31 settings"
+	case typeLinkQuery:
+		return a.rbSyncInfo(), "0x47 sync info"
+	}
+	return nil, ""
+}
+
+func (a *Announcer) rbLinkPulse(ctx context.Context, media *net.UDPConn, to netip.Addr, seal func([]byte) []byte) {
 	for _, d := range []time.Duration{1200 * time.Millisecond, 2300 * time.Millisecond} {
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(d):
 		}
+		b := a.rbLinkState()
+		if seal != nil {
+			b = seal(b)
+		}
 		for range 2 {
-			_, _ = a.send(media, a.rbLinkState(), net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, MediaPort)))
+			_, _ = a.send(media, b, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, MediaPort)))
 		}
 	}
 }

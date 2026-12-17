@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	expansion    = "key Expansion"
+	expansion     = "key Expansion"
 	statusCounter = 2
 )
 

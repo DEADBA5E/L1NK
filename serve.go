@@ -152,7 +152,7 @@ func Serve(ctx context.Context, cfg Config) error {
 		return err
 	}
 	announcer := &Announcer{
-		Addr: link.Addr, Broadcast: link.Broadcast, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
+		Addr: link.Addr, Broadcast: link.Broadcast, Encrypted: cfg.Cabinet != "", MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
 		Playlists: playlists, Rekordbox: cfg.Rekordbox, Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
 	}
 	ctx, cancel := context.WithCancel(ctx)

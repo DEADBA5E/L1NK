@@ -92,6 +92,35 @@ func open(k session.Key, ct []byte) ([]byte, bool) {
 	return nil, false
 }
 
+func (a *Announcer) openMedia(host string, pkt []byte) ([]byte, func([]byte) []byte, bool) {
+	store := "rx"
+	dec, ok := rxKeys.decrypt(host, pkt)
+	if !ok {
+		store = "tx"
+		dec, ok = keys.decrypt(host, pkt)
+	}
+	if !ok || len(dec) < 0x24 {
+		if a.Trace != nil {
+			a.Trace("media rx UNDECRYPTABLE len=" + strconv.Itoa(len(pkt)) + " from " + host)
+		}
+		return nil, nil, false
+	}
+	if a.Trace != nil && dec[0x0a] != typeStatusCDJ {
+		a.Trace("media rx type=" + strconv.FormatUint(uint64(dec[0x0a]), 16) + " len=" + strconv.Itoa(len(dec)) + " key=" + store + " " + hex.EncodeToString(dec))
+	}
+	k, keyed := keys.get(host)
+	if !keyed {
+		return dec, nil, true
+	}
+	return dec, func(b []byte) []byte {
+		out, err := k.Seal(b)
+		if err != nil {
+			return b
+		}
+		return out
+	}, true
+}
+
 func (s *keyStore) staticKey() (session.Key, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
