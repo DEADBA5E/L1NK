@@ -2,6 +2,7 @@ package l1nk
 
 import (
 	"context"
+	"encoding/hex"
 	"net"
 	"net/netip"
 	"os"
@@ -155,13 +156,37 @@ func Serve(ctx context.Context, cfg Config) error {
 		Addr: link.Addr, Broadcast: link.Broadcast, Encrypted: cfg.Cabinet != "", MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
 		Playlists: playlists, Rekordbox: cfg.Rekordbox, Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
 	}
+	if announcer.Encrypted {
+		fs.Cipher = func(from netip.AddrPort, request []byte) ([]byte, func([]byte) []byte, bool) {
+			plain, seal, _, ok := openPeer(from.Addr().Unmap().String(), request)
+			if ok {
+				trace("nfs rx sealed from " + from.String() + " " + hex.EncodeToString(plain))
+			}
+			return plain, seal, ok
+		}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	workers := 3
 	errs := make(chan error, 4)
 	go func() { errs <- announcer.Serve(ctx, discovery.(*net.UDPConn), media.(*net.UDPConn)) }()
 	go func() {
-		errs <- (&dbserver.Server{Device: cfg.Number, Handler: tracer{handler: lib, trace: trace}}).Serve(ctx, query, dbl)
+		db := &dbserver.Server{Device: cfg.Number, Handler: tracer{handler: lib, trace: trace}}
+		if announcer.Encrypted {
+			db.Cipher = func(peer net.Addr) dbserver.Cipher {
+				ap, err := netip.ParseAddrPort(peer.String())
+				if err != nil {
+					return nil
+				}
+				k, ok := keys.get(ap.Addr().Unmap().String())
+				if !ok {
+					return nil
+				}
+				trace("dbserver: sealing fields for " + peer.String())
+				return k
+			}
+		}
+		errs <- db.Serve(ctx, query, dbl)
 	}()
 	go func() { errs <- fs.Serve(ctx) }()
 	if cfg.Cabinet != "" {

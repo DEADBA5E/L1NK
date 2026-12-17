@@ -82,7 +82,7 @@ func (s *keyStore) decrypt(peer string, ct []byte) ([]byte, bool) {
 }
 
 func open(k session.Key, ct []byte) ([]byte, bool) {
-	if dec, ok := k.Open(ct); ok && len(dec) >= 10 && string(dec[:10]) == packetMagic {
+	if dec, ok := k.Open(ct); ok {
 		return dec, true
 	}
 	dec := make([]byte, len(ct))
@@ -93,12 +93,7 @@ func open(k session.Key, ct []byte) ([]byte, bool) {
 }
 
 func (a *Announcer) openMedia(host string, pkt []byte) ([]byte, func([]byte) []byte, bool) {
-	store := "rx"
-	dec, ok := rxKeys.decrypt(host, pkt)
-	if !ok {
-		store = "tx"
-		dec, ok = keys.decrypt(host, pkt)
-	}
+	dec, seal, store, ok := openPeer(host, pkt)
 	if !ok || len(dec) < 0x24 {
 		if a.Trace != nil {
 			a.Trace("media rx UNDECRYPTABLE len=" + strconv.Itoa(len(pkt)) + " from " + host)
@@ -108,9 +103,25 @@ func (a *Announcer) openMedia(host string, pkt []byte) ([]byte, func([]byte) []b
 	if a.Trace != nil && dec[0x0a] != typeStatusCDJ {
 		a.Trace("media rx type=" + strconv.FormatUint(uint64(dec[0x0a]), 16) + " len=" + strconv.Itoa(len(dec)) + " key=" + store + " " + hex.EncodeToString(dec))
 	}
+	return dec, seal, true
+}
+
+// ! openPeer opens a packet host sealed with either of its session keys. The
+// ! seal it returns uses the key from L1NK's own dial, which is the one the
+// ! OMNIS-DUO opens replies with; it is nil before that dial has keyed.
+func openPeer(host string, pkt []byte) ([]byte, func([]byte) []byte, string, bool) {
+	store := "rx"
+	dec, ok := rxKeys.decrypt(host, pkt)
+	if !ok {
+		store = "tx"
+		dec, ok = keys.decrypt(host, pkt)
+	}
+	if !ok {
+		return nil, nil, "", false
+	}
 	k, keyed := keys.get(host)
 	if !keyed {
-		return dec, nil, true
+		return dec, nil, store, true
 	}
 	return dec, func(b []byte) []byte {
 		out, err := k.Seal(b)
@@ -118,7 +129,7 @@ func (a *Announcer) openMedia(host string, pkt []byte) ([]byte, func([]byte) []b
 			return b
 		}
 		return out
-	}, true
+	}, store, true
 }
 
 func (s *keyStore) staticKey() (session.Key, bool) {

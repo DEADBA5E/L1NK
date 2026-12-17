@@ -110,7 +110,10 @@ var (
 // ! their ancestor directories resolve. A zero port binds an ephemeral port,
 // ! shared by every address, and Listen stores the bound port in its field.
 type Server struct {
-	Addrs       []netip.Addr
+	Addrs []netip.Addr
+	// ! Cipher opens a request from a peer on the encrypted link and returns
+	// ! the seal for its reply. Requests it cannot open are served as plaintext.
+	Cipher      func(from netip.AddrPort, request []byte) ([]byte, func([]byte) []byte, bool)
 	Files       []string
 	Groups      []string
 	MountPort   int
@@ -214,7 +217,14 @@ func (s *Server) serve(sock socket) error {
 		if err != nil {
 			return errors.Wrap(err, "nfs: read request")
 		}
-		if response := s.respond(sock.program, request[:n]); response != nil {
+		req, seal := request[:n], func(b []byte) []byte { return b }
+		if s.Cipher != nil {
+			if plain, sealer, ok := s.Cipher(from, req); ok && sealer != nil {
+				req, seal = plain, sealer
+			}
+		}
+		if response := s.respond(sock.program, req); response != nil {
+			response = seal(response)
 			if _, err := sock.conn.WriteToUDPAddrPort(response, from); errors.Is(err, net.ErrClosed) {
 				return errors.Wrap(err, "nfs: write reply")
 			}
