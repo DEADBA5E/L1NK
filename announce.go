@@ -383,7 +383,11 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			pkt := buf[:n]
 			host := from.Addr().Unmap().String()
 			if n >= 10 && string(buf[:10]) != packetMagic {
-				if dec, ok := rxKeys.decrypt(host, buf[:n]); ok {
+				dec, ok := rxKeys.decrypt(host, buf[:n])
+				if !ok {
+					dec, ok = keys.decrypt(host, buf[:n])
+				}
+				if ok {
 					pkt = dec
 					if a.Trace != nil && len(pkt) > 10 {
 						a.Trace("media rx type=" + strconv.FormatUint(uint64(pkt[10]), 16) + " len=" + strconv.Itoa(len(pkt)))
