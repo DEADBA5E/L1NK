@@ -22,6 +22,7 @@ const (
 	deviceName          = "rekordbox"
 	packetMagic         = "Qspt1WmJOL"
 	typeHello           = 0x16
+	typeKeyStatus       = 0x10
 	typeLinkInfo        = 0x47
 	typeLinkQuery       = 0x46
 	typeLoadTrack       = 0x19
@@ -45,6 +46,7 @@ const (
 type Announcer struct {
 	Addr      netip.Addr
 	Broadcast netip.Addr
+	Encrypted bool
 	MAC       [6]byte
 	Name      string
 	Number    byte
@@ -183,6 +185,16 @@ func (a *Announcer) statusPacket() []byte {
 	return b
 }
 
+func (a *Announcer) keyStatusPacket() []byte {
+	b := make([]byte, 36)
+	copy(b, packetMagic)
+	b[10] = typeKeyStatus
+	copy(b[11:31], deviceName)
+	b[31] = 1
+	binary.BigEndian.PutUint16(b[32:], uint16(a.Number))
+	return b
+}
+
 func (a *Announcer) helloPacket() []byte {
 	b := a.mediaPacket(typeHello, 48)
 	binary.BigEndian.PutUint16(b[34:], 0)
@@ -272,9 +284,26 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 		tick := time.NewTicker(StatusInterval)
 		defer tick.Stop()
 		for {
-			if _, err := a.send(media, a.statusPacket(), to); err != nil {
+			pkt := a.statusPacket()
+			if _, err := a.send(media, pkt, to); err != nil {
 				errs <- errors.Wrap(err, "announce: status")
 				return
+			}
+			keyPkt := a.keyStatusPacket()
+			for _, host := range keys.peers() {
+				k, ok := keys.get(host)
+				if !ok {
+					continue
+				}
+				addr, err := netip.ParseAddr(host)
+				if err != nil {
+					continue
+				}
+				sealed, err := k.Seal(keyPkt)
+				if err != nil {
+					continue
+				}
+				_, _ = a.send(media, sealed, net.UDPAddrFromAddrPort(netip.AddrPortFrom(addr, MediaPort)))
 			}
 			select {
 			case <-ctx.Done():
@@ -351,20 +380,48 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			if err != nil {
 				continue
 			}
-			a.observe(buf[:n])
-			to, reply := a.Reply(buf[:n], from.Addr().Unmap())
+			pkt := buf[:n]
+			src := from.Addr().Unmap()
+			host := src.String()
+			if n < 10 || string(buf[:10]) == packetMagic {
+				a.observe(pkt)
+				to, reply := a.Reply(pkt, src)
+				if reply == nil {
+					continue
+				}
+				replies := [][]byte{reply}
+				if pkt[10] == typeNameQuery {
+					replies = append(replies, a.helloPacket())
+				}
+				for _, r := range replies {
+					if _, err := a.send(media, r, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, MediaPort))); err != nil {
+						errs <- errors.Wrap(err, "announce: media reply")
+						return
+					}
+				}
+				continue
+			}
+			dec, seal, ok := a.openMedia(host, pkt)
+			if !ok {
+				continue
+			}
+			a.observe(dec)
+			if seal == nil {
+				continue
+			}
+			reply, label := a.rbReply(dec)
 			if reply == nil {
 				continue
 			}
-			replies := [][]byte{reply}
-			if buf[10] == typeNameQuery {
-				replies = append(replies, a.helloPacket())
+			if _, err := a.send(media, seal(reply), net.UDPAddrFromAddrPort(netip.AddrPortFrom(src, MediaPort))); err != nil {
+				errs <- errors.Wrap(err, "announce: media reply")
+				return
 			}
-			for _, r := range replies {
-				if _, err := a.send(media, r, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, MediaPort))); err != nil {
-					errs <- errors.Wrap(err, "announce: media reply")
-					return
-				}
+			if a.Trace != nil {
+				a.Trace("media tx sealed " + label + " to " + host)
+			}
+			if dec[10] == typeNameQuery {
+				go a.rbLinkPulse(ctx, media, src, seal)
 			}
 		}
 	}()

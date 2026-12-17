@@ -73,6 +73,9 @@ type Handler interface {
 }
 
 type Server struct {
+	// ! Cipher returns the cipher for a peer on the encrypted link, or nil
+	// ! when the peer speaks plaintext.
+	Cipher  func(peer net.Addr) Cipher
 	Device  byte
 	Handler Handler
 }
@@ -156,23 +159,38 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) error {
 	if _, err := c.Write(greeting.Append(nil)); err != nil {
 		return err
 	}
-	var menu []Item
+	var (
+		menu   []Item
+		sealer Cipher
+	)
 	for {
-		req, err := ReadMessage(r)
+		var req Message
+		if sealer != nil {
+			req, err = ReadSealedMessage(r, sealer)
+		} else {
+			req, err = ReadMessage(r)
+		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				return nil
 			}
 			return err
 		}
-		var out []byte
+		var out []Message
 		switch req.Type {
 		case TypeSetup:
-			out = Message{Args: []Field{Number(uint32(s.Device)), Number(0x14)}, TxID: req.TxID, Type: TypeSetup}.Append(out)
+			setup := Message{Args: []Field{Number(uint32(s.Device)), Number(0x14)}, TxID: req.TxID, Type: TypeSetup}
+			if _, err := c.Write(setup.Append(nil)); err != nil {
+				return err
+			}
+			if s.Cipher != nil {
+				sealer = s.Cipher(c.RemoteAddr())
+			}
+			continue
 		case TypeTeardown:
 			return nil
 		case TypeRender:
-			out = render(out, req, menu)
+			out = render(req, menu)
 		default:
 			reply, err := s.Handler.Handle(ctx, req)
 			if err != nil && reply.Menu == nil && len(reply.Messages) == 0 {
@@ -180,27 +198,35 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) error {
 			}
 			if reply.Menu != nil {
 				menu = reply.Menu
-				out = Message{Args: []Field{Number(uint32(req.Type)), Number(uint32(len(menu)))}, TxID: req.TxID, Type: TypeAvailable}.Append(out)
+				out = append(out, Message{Args: []Field{Number(uint32(req.Type)), Number(uint32(len(menu)))}, TxID: req.TxID, Type: TypeAvailable})
 			}
 			for _, m := range reply.Messages {
 				m.TxID = req.TxID
-				out = m.Append(out)
+				out = append(out, m)
 			}
 			if reply.Menu == nil && len(reply.Messages) == 0 {
-				out = Message{Args: []Field{Number(uint32(req.Type)), Number(0)}, TxID: req.TxID, Type: TypeAvailable}.Append(out)
+				out = append(out, Message{Args: []Field{Number(uint32(req.Type)), Number(0)}, TxID: req.TxID, Type: TypeAvailable})
 			}
 		}
-		if _, err := c.Write(out); err != nil {
+		var b []byte
+		for _, m := range out {
+			if sealer == nil {
+				b = m.Append(b)
+			} else if b, err = m.AppendSealed(b, sealer); err != nil {
+				return err
+			}
+		}
+		if _, err := c.Write(b); err != nil {
 			return err
 		}
 	}
 }
 
-func render(out []byte, req Message, menu []Item) []byte {
+func render(req Message, menu []Item) []Message {
 	offset, limit := int(req.Arg(1)), int(req.Arg(2))
-	out = Message{Args: []Field{Number(1), Number(0)}, TxID: req.TxID, Type: TypeHeader}.Append(out)
+	out := []Message{{Args: []Field{Number(1), Number(0)}, TxID: req.TxID, Type: TypeHeader}}
 	for i := offset; i < len(menu) && i < offset+limit; i++ {
-		out = menu[i].Message(req.TxID).Append(out)
+		out = append(out, menu[i].Message(req.TxID))
 	}
-	return Message{TxID: req.TxID, Type: TypeFooter}.Append(out)
+	return append(out, Message{TxID: req.TxID, Type: TypeFooter})
 }

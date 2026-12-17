@@ -28,6 +28,7 @@ func main() {
 	host, _ := os.Hostname()
 	cfg := l1nk.Config{}
 	number := flag.Uint("number", 0x11, "Pro DJ Link device number: 0x11 to 0x14 show as a wired LINK source, 0x29 to 0x2c as a wireless one players must permit")
+	flag.StringVar(&cfg.Cabinet, "cabinet", "", "cabinet encryption dir holding the Pro DJ Link certificates, to answer the encrypted link on 50006")
 	flag.StringVar(&cfg.DB, "db", filepath.Join(home, masterdb.DefaultPath), "rekordbox master.db")
 	flag.StringVar(&cfg.DiscoveryAddr, "discovery", "", "address to bind UDP 50000 on, such as the broadcast address when rekordbox holds the port")
 	flag.StringVar(&cfg.Interface, "interface", "en0", "network interface the players are on")
