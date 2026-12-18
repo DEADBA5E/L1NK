@@ -27,13 +27,13 @@ func main() {
 	home, _ := os.UserHomeDir()
 	host, _ := os.Hostname()
 	cfg := l1nk.Config{}
-	number := flag.Uint("number", 0x11, "Pro DJ Link device number: 0x11 to 0x14 show as a wired LINK source, 0x29 to 0x2c as a wireless one players must permit")
-	flag.StringVar(&cfg.Cabinet, "cabinet", "", "cabinet encryption dir holding the Pro DJ Link certificates, to answer the encrypted link on 50006")
+	mode := flag.String("mode", string(l1nk.ModeCDJ), "how L1NK shows up on the link: cdj, rekordbox or encrypted (see Modes below)")
+	number := flag.Uint("number", 0x11, "cdj mode's Pro DJ Link device number: 0x11 to 0x14 show as a wired LINK source, 0x29 to 0x2c as a wireless one players must permit")
+	flag.StringVar(&cfg.Cabinet, "cabinet", "", "encrypted mode's cabinet: the folder holding the player's Pro DJ Link certificates (cacert.pem, serverCert.pem, serverPrivateKey.pem)")
 	flag.StringVar(&cfg.DB, "db", filepath.Join(home, masterdb.DefaultPath), "rekordbox master.db")
 	flag.StringVar(&cfg.DiscoveryAddr, "discovery", "", "address to bind UDP 50000 on, such as the broadcast address when rekordbox holds the port")
 	flag.StringVar(&cfg.Interface, "interface", "en0", "network interface the players are on")
 	flag.StringVar(&cfg.Name, "name", host, "name players show for this source")
-	flag.BoolVar(&cfg.Rekordbox, "rekordbox", false, "announce as a rekordbox Link Export source (device 0x29) so the OMNIS-DUO browses in plaintext, instead of a CDJ")
 	flag.StringVar(&cfg.Share, "share", filepath.Join(home, masterdb.DefaultShare), "rekordbox share folder holding the analysis files")
 	var catalogDefault, assetsDefault string
 	if support, err := os.UserConfigDir(); err == nil {
@@ -54,9 +54,17 @@ func main() {
 	verbose := flag.Bool("v", false, "log each request")
 	color := flag.String("waveform-color", "3band", "waveform colour players draw, which they take from L1NK when they link: blue, rgb or 3band")
 	waveforms := flag.String("waveforms", "auto", "where waveforms come from: library (rekordbox's analysis files), generate (DEADBEA7, from the audio), or auto (the files, generating what is missing)")
+	flag.Usage = usage
 	flag.Parse()
+	cfg.Mode = l1nk.Mode(*mode)
+	numberSet := false
+	flag.Visit(func(f *flag.Flag) { numberSet = numberSet || f.Name == "number" })
+	if numberSet && cfg.Mode != l1nk.ModeCDJ {
+		fmt.Fprintln(os.Stderr, "l1nk: -number is only for cdj mode; rekordbox and encrypted modes are always device 0x29")
+		os.Exit(2)
+	}
 	modes := map[string]library.Waveforms{"auto": library.WaveformsAuto, "generate": library.WaveformsGenerate, "library": library.WaveformsLibrary}
-	mode, ok := modes[*waveforms]
+	waveMode, ok := modes[*waveforms]
 	if !ok {
 		fmt.Fprintln(os.Stderr, "l1nk: -waveforms must be auto, library or generate")
 		os.Exit(2)
@@ -68,7 +76,7 @@ func main() {
 		os.Exit(2)
 	}
 	cfg.WaveformColor = waveColor
-	cfg.Waveforms = mode
+	cfg.Waveforms = waveMode
 	cfg.Number = byte(*number)
 	cfg.Trace = func(event string) {
 		if *verbose || !strings.HasPrefix(event, "db ") {
@@ -98,6 +106,27 @@ func main() {
 		fmt.Fprintln(os.Stderr, "l1nk:", err)
 		os.Exit(1)
 	}
+}
+
+func usage() {
+	fmt.Fprint(flag.CommandLine.Output(), `Usage: l1nk [-mode cdj|rekordbox|encrypted] [flags]
+
+L1NK serves a rekordbox library to Pro DJ Link players.
+
+Modes:
+  cdj        Default. Joins the link as a CDJ (-number, 0x11) that shares its library as a LINK source.
+  rekordbox  Joins as rekordbox (device 0x29) over the plaintext link.
+  encrypted  Joins as rekordbox over the encrypted link, as rekordbox 7 does with the OMNIS-DUO.
+             Needs -cabinet.
+
+Examples:
+  l1nk -interface en1
+  l1nk -interface en1 -mode rekordbox
+  l1nk -interface en1 -mode encrypted -cabinet omnis-cabinet/encryption
+
+Flags:
+`)
+	flag.PrintDefaults()
 }
 
 func syncAll(ctx context.Context, c *catalog.Catalog, syncs []syncSpec, a catalog.Analyzer, workers int, trace func(string)) error {

@@ -1,6 +1,7 @@
 package l1nk
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"net"
@@ -18,14 +19,44 @@ import (
 	"github.com/cockroachdb/errors"
 )
 
+type Mode string
+
+const (
+	ModeCDJ       Mode = "cdj"
+	ModeEncrypted Mode = "encrypted"
+	ModeRekordbox Mode = "rekordbox"
+)
+
+const cdjDevice = 0x11
+
+func (m Mode) check(cabinet string) error {
+	switch m {
+	case "", ModeCDJ, ModeRekordbox:
+		if cabinet != "" {
+			return errors.Newf("l1nk: a cabinet is only used in %s mode", ModeEncrypted)
+		}
+	case ModeEncrypted:
+		if cabinet == "" {
+			return errors.Newf("l1nk: %s mode needs a cabinet", ModeEncrypted)
+		}
+	default:
+		return errors.Newf("l1nk: unknown mode %q, want %s, %s or %s", string(m), ModeCDJ, ModeRekordbox, ModeEncrypted)
+	}
+	return nil
+}
+
+func (m Mode) rekordbox() bool {
+	return m == ModeRekordbox || m == ModeEncrypted
+}
+
 type Config struct {
 	Cabinet       string
 	DB            string
 	DiscoveryAddr string
 	Interface     string
+	Mode          Mode
 	Name          string
 	Number        byte
-	Rekordbox     bool
 	Share         string
 	Source        library.Source
 	Trace         func(event string)
@@ -93,11 +124,15 @@ func Serve(ctx context.Context, cfg Config) error {
 	if trace == nil {
 		trace = func(string) {}
 	}
+	if err := cfg.Mode.check(cfg.Cabinet); err != nil {
+		return err
+	}
 	link, err := InterfaceLink(cfg.Interface)
 	if err != nil {
 		return err
 	}
-	if cfg.Rekordbox {
+	cfg.Number = cmp.Or(cfg.Number, cdjDevice)
+	if cfg.Mode.rekordbox() {
 		cfg.Number = rekordboxDevice
 	}
 	lib := &library.Library{Share: cfg.Share, Source: cfg.Source, Trace: trace, Waveforms: cfg.Waveforms}
@@ -170,7 +205,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	}
 	announcer := &Announcer{
 		Addr: link.Addr, Broadcast: link.Broadcast, Encrypted: peers != nil, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
-		Playlists: playlists, Rekordbox: cfg.Rekordbox, Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
+		Playlists: playlists, Rekordbox: cfg.Mode.rekordbox(), Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
 		link: peers,
 	}
 	if announcer.Encrypted {

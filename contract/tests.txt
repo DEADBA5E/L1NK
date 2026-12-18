@@ -4,6 +4,16 @@ github.com/DEADBA5E/L1NK
     DialsBack
     RekeysAfterReboot
     Separate
+  TestMode
+    Check
+      CDJ
+      CDJRejectsCabinet
+      DefaultIsCDJ
+      Encrypted
+      EncryptedNeedsCabinet
+      Rekordbox
+      RekordboxRejectsCabinet
+      Unknown
 github.com/DEADBA5E/L1NK/cabinet
   TestCabinet
     AcrossUnits
