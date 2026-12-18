@@ -1,0 +1,36 @@
+{
+  "base": "8a4bfab95f21a05e3161f4846f374fc6038a92b4",
+  "commit": "282d5b635fd44092c636362baf9e2033fd1e5d62",
+  "cost_usd": 0.3321349,
+  "findings": [
+    {
+      "file": "control.go",
+      "line": 250,
+      "message": "`dialing[host]` stays true for as long as the previous dial-back connection is open, and `dial` blocks in `tc.Read` with no deadline. If the OMNIS-DUO loses power instead of shutting down cleanly, the old connection is still open when the Duo links again, so `dialBack` skips the dial and the tx key stays stale. Nothing retries once the old connection finally dies, so the reboot bug 151373f claims to fix still happens in that case. Fix: cancel or close the existing dial when the peer links again, and replace it.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control_test.go",
+      "line": 71,
+      "message": "The fake Duo closes each dial-back connection right after the handshake, so `dial` has already returned before the second `link()`. RekeysAfterReboot therefore never covers the real case, where the earlier dial-back connection is still open, and it misses the bug above. Keep the first dial-back connection open in the test.",
+      "severity": "advice"
+    },
+    {
+      "file": "announce.go",
+      "line": 378,
+      "message": "cdj-mode `Serve` still has the sealed-packet branch (`openMedia`, `rbReply`, `rbLinkPulse`). That branch can no longer run, because `a.link` is only set in encrypted mode, which takes `serveRekordbox`. This contradicts 282d5b6's claim that cdj mode has no encryption code at all. Remove the branch, or reword the commit message.",
+      "severity": "advice"
+    },
+    {
+      "file": "282d5b6",
+      "line": 0,
+      "message": "The message says 'cdj mode now has no encryption code at all', but announce.go still decrypts and seals media packets in cdj mode's Serve loop (now unreachable). Make the code match the claim, or soften the claim.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The range replaces -rekordbox with -mode cdj|rekordbox|encrypted, moves session keys from globals onto a per-server controlLink, dials back on every link a peer opens, and drops cdj-mode key-status packets. It is mostly sound, but the reboot re-key only works if the old dial-back connection has already closed.",
+  "tree": "cba543de6aec305bf6efb0e8b2160d71cc0ec519",
+  "version": 1
+}
