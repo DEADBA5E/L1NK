@@ -251,6 +251,12 @@ func TestLibrary(t *testing.T) {
 			})
 		}
 	})
+	t.Run("RekordboxEmpty", func(t *testing.T) {
+		r, err := fixture(t).Handle(context.Background(), request(0x3007, 0xb080401, 0))
+		if err != nil || r.Menu != nil || r.Messages != nil {
+			t.Fatalf("reply %+v %v", r, err)
+		}
+	})
 	t.Run("Missing", func(t *testing.T) {
 		for _, tc := range []struct {
 			fails bool

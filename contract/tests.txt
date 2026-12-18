@@ -47,8 +47,8 @@ github.com/DEADBA5E/L1NK/dbserver_test
       error-empty
       error-reply
       menu
+      rekordbox-empty
       setup
-      unknown
 github.com/DEADBA5E/L1NK/library
   TestGeneratedParity [slow]
     Tags
@@ -124,6 +124,7 @@ github.com/DEADBA5E/L1NK/library_test
       no-analysis
       tag
       track
+    RekordboxEmpty
 github.com/DEADBA5E/L1NK/masterdb
   TestDecrypt
     pages

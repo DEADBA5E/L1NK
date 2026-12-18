@@ -191,10 +191,10 @@ func TestServer(t *testing.T) {
 					t.Fatalf("error menu %+v", r[0])
 				}
 			}},
-			{name: "unknown", run: func(t *testing.T, c *client) {
-				r := c.send(0x3007, 0x1080401, 0)
-				if r[0].Type != dbserver.TypeAvailable || r[0].Arg(0) != 0x3007 || r[0].Arg(1) != 0 {
-					t.Fatalf("unknown reply %+v", r[0])
+			{name: "rekordbox-empty", run: func(t *testing.T, c *client) {
+				r := c.send(0x3007, 0xb080401, 0)
+				if len(r) != 1 || r[0].Type != dbserver.TypeAvailable || len(r[0].Args) != 2 || r[0].Arg(0) != 0x3007 || r[0].Arg(1) != 0 {
+					t.Fatalf("reply %+v, want rekordbox's Available(0x3007, 0)", r)
 				}
 			}},
 		} {
