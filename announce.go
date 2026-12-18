@@ -56,6 +56,7 @@ type Announcer struct {
 	Tracks    int
 	Waveform  WaveformColor
 	failing   bool
+	link      *controlLink
 	mu        sync.Mutex
 	players   map[netip.Addr]bool
 	statuses  map[byte]string
@@ -290,8 +291,8 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 				return
 			}
 			keyPkt := a.keyStatusPacket()
-			for _, host := range keys.peers() {
-				k, ok := keys.get(host)
+			for _, host := range a.link.peers() {
+				k, ok := a.link.tx.get(host)
 				if !ok {
 					continue
 				}

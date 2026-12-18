@@ -93,7 +93,10 @@ func open(k session.Key, ct []byte) ([]byte, bool) {
 }
 
 func (a *Announcer) openMedia(host string, pkt []byte) ([]byte, func([]byte) []byte, bool) {
-	dec, seal, store, ok := openPeer(host, pkt)
+	if a.link == nil {
+		return nil, nil, false
+	}
+	dec, seal, store, ok := a.link.open(host, pkt)
 	if !ok || len(dec) < 0x24 {
 		if a.Trace != nil {
 			a.Trace("media rx UNDECRYPTABLE len=" + strconv.Itoa(len(pkt)) + " from " + host)
@@ -106,20 +109,44 @@ func (a *Announcer) openMedia(host string, pkt []byte) ([]byte, func([]byte) []b
 	return dec, seal, true
 }
 
-// ! openPeer opens a packet host sealed with either of its session keys. The
-// ! seal it returns uses the key from L1NK's own dial, which is the one the
-// ! OMNIS-DUO opens replies with; it is nil before that dial has keyed.
-func openPeer(host string, pkt []byte) ([]byte, func([]byte) []byte, string, bool) {
+// ! controlLink holds the session keys of each encrypted peer: rx from the peer's dial
+// ! to L1NK, tx from L1NK's dial back, which is the key the OMNIS-DUO opens
+// ! L1NK's packets with.
+type controlLink struct {
+	cab     *cabinet.Cabinet
+	dialing map[string]bool
+	mu      sync.Mutex
+	port    int
+	rx      *keyStore
+	trace   func(string)
+	tx      *keyStore
+}
+
+func newLink(cab *cabinet.Cabinet, trace func(string)) *controlLink {
+	return &controlLink{
+		cab: cab, dialing: map[string]bool{}, port: ControlPort, rx: &keyStore{m: map[string][]session.Key{}},
+		trace: trace, tx: &keyStore{m: map[string][]session.Key{}},
+	}
+}
+
+func (l *controlLink) addStatic(k session.Key) {
+	l.rx.addStatic(k)
+	l.tx.addStatic(k)
+}
+
+// ! open opens a packet host sealed with either of its session keys. The seal
+// ! it returns uses the tx key; it is nil before L1NK's dial back has keyed.
+func (l *controlLink) open(host string, pkt []byte) ([]byte, func([]byte) []byte, string, bool) {
 	store := "rx"
-	dec, ok := rxKeys.decrypt(host, pkt)
+	dec, ok := l.rx.decrypt(host, pkt)
 	if !ok {
 		store = "tx"
-		dec, ok = keys.decrypt(host, pkt)
+		dec, ok = l.tx.decrypt(host, pkt)
 	}
 	if !ok {
 		return nil, nil, "", false
 	}
-	k, keyed := keys.get(host)
+	k, keyed := l.tx.get(host)
 	if !keyed {
 		return dec, nil, store, true
 	}
@@ -150,11 +177,6 @@ func (s *keyStore) peers() []string {
 	}
 	return out
 }
-
-var (
-	keys   = &keyStore{m: map[string][]session.Key{}}
-	rxKeys = &keyStore{m: map[string][]session.Key{}}
-)
 
 type helloConn struct {
 	net.Conn
@@ -232,30 +254,32 @@ func clientConfig(cab *cabinet.Cabinet) *tls.Config {
 	return cfg
 }
 
-var (
-	dialed   = map[string]bool{}
-	dialedMu sync.Mutex
-)
-
-func dialOnce(ctx context.Context, host string, cab *cabinet.Cabinet, trace func(string)) {
-	dialedMu.Lock()
-	if dialed[host] {
-		dialedMu.Unlock()
+// ! dialBack answers each link a peer opens with a link of L1NK's own, as
+// ! rekordbox does, so a peer that rebooted gets a fresh tx key.
+func (l *controlLink) dialBack(ctx context.Context, host string) {
+	l.mu.Lock()
+	if l.dialing[host] {
+		l.mu.Unlock()
 		return
 	}
-	dialed[host] = true
-	dialedMu.Unlock()
-	go dialControl(ctx, host, cab, trace)
+	l.dialing[host] = true
+	l.mu.Unlock()
+	go func() {
+		defer func() {
+			l.mu.Lock()
+			delete(l.dialing, host)
+			l.mu.Unlock()
+		}()
+		l.dial(ctx, host)
+	}()
 }
 
-func dialControl(ctx context.Context, host string, cab *cabinet.Cabinet, trace func(string)) {
-	addr := net.JoinHostPort(host, strconv.Itoa(ControlPort))
+func (l *controlLink) dial(ctx context.Context, host string) {
+	trace, cab := l.trace, l.cab
+	addr := net.JoinHostPort(host, strconv.Itoa(l.port))
 	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp4", addr)
 	if err != nil {
 		trace("control dial " + addr + " failed: " + err.Error())
-		dialedMu.Lock()
-		delete(dialed, host)
-		dialedMu.Unlock()
 		return
 	}
 	defer conn.Close()
@@ -287,7 +311,7 @@ func dialControl(ctx context.Context, host string, cab *cabinet.Cabinet, trace f
 	secret, clientRandom := trafficSecret(klog.String())
 	if serverRandom := hc.serverRandom(); secret != nil && serverRandom != nil {
 		k := session.Derive(secret, clientRandom, serverRandom)
-		keys.set(host, k)
+		l.tx.set(host, k)
 		trace("control txkey " + addr + " " + hex.EncodeToString(k.AES[:]) + hex.EncodeToString(k.Nonce[:]))
 	}
 	buf := make([]byte, 8192)
@@ -303,7 +327,7 @@ func dialControl(ctx context.Context, host string, cab *cabinet.Cabinet, trace f
 	}
 }
 
-func serveControl(ctx context.Context, ln net.Listener, cab *cabinet.Cabinet, trace func(string)) error {
+func (l *controlLink) serve(ctx context.Context, ln net.Listener) error {
 	go func() {
 		<-ctx.Done()
 		_ = ln.Close()
@@ -317,13 +341,14 @@ func serveControl(ctx context.Context, ln net.Listener, cab *cabinet.Cabinet, tr
 			return errors.Wrap(err, "l1nk: control accept")
 		}
 		if host, _, err := net.SplitHostPort(conn.RemoteAddr().String()); err == nil {
-			dialOnce(ctx, host, cab, trace)
+			l.dialBack(ctx, host)
 		}
-		go handleControl(ctx, conn, cab, trace)
+		go l.handle(ctx, conn)
 	}
 }
 
-func handleControl(ctx context.Context, conn net.Conn, cab *cabinet.Cabinet, trace func(string)) {
+func (l *controlLink) handle(ctx context.Context, conn net.Conn) {
+	trace, cab := l.trace, l.cab
 	defer conn.Close()
 	prefix := make([]byte, 1)
 	if _, err := io.ReadFull(conn, prefix); err != nil {
@@ -360,7 +385,7 @@ func handleControl(ctx context.Context, conn net.Conn, cab *cabinet.Cabinet, tra
 	if secret != nil && serverRandom != nil {
 		k := session.Derive(secret, clientRandom, serverRandom)
 		if host, _, err := net.SplitHostPort(conn.RemoteAddr().String()); err == nil {
-			rxKeys.set(host, k)
+			l.rx.set(host, k)
 		}
 		trace("control rxkey " + conn.RemoteAddr().String() + " " + hex.EncodeToString(k.AES[:]) + hex.EncodeToString(k.Nonce[:]))
 	}
@@ -375,4 +400,11 @@ func handleControl(ctx context.Context, conn net.Conn, cab *cabinet.Cabinet, tra
 			return
 		}
 	}
+}
+
+func (l *controlLink) peers() []string {
+	if l == nil {
+		return nil
+	}
+	return l.tx.peers()
 }
