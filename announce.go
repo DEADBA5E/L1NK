@@ -22,7 +22,6 @@ const (
 	deviceName          = "rekordbox"
 	packetMagic         = "Qspt1WmJOL"
 	typeHello           = 0x16
-	typeKeyStatus       = 0x10
 	typeLinkInfo        = 0x47
 	typeLinkQuery       = 0x46
 	typeLoadTrack       = 0x19
@@ -186,16 +185,6 @@ func (a *Announcer) statusPacket() []byte {
 	return b
 }
 
-func (a *Announcer) keyStatusPacket() []byte {
-	b := make([]byte, 36)
-	copy(b, packetMagic)
-	b[10] = typeKeyStatus
-	copy(b[11:31], deviceName)
-	b[31] = 1
-	binary.BigEndian.PutUint16(b[32:], uint16(a.Number))
-	return b
-}
-
 func (a *Announcer) helloPacket() []byte {
 	b := a.mediaPacket(typeHello, 48)
 	binary.BigEndian.PutUint16(b[34:], 0)
@@ -289,22 +278,6 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			if _, err := a.send(media, pkt, to); err != nil {
 				errs <- errors.Wrap(err, "announce: status")
 				return
-			}
-			keyPkt := a.keyStatusPacket()
-			for _, host := range a.link.peers() {
-				k, ok := a.link.tx.get(host)
-				if !ok {
-					continue
-				}
-				addr, err := netip.ParseAddr(host)
-				if err != nil {
-					continue
-				}
-				sealed, err := k.Seal(keyPkt)
-				if err != nil {
-					continue
-				}
-				_, _ = a.send(media, sealed, net.UDPAddrFromAddrPort(netip.AddrPortFrom(addr, MediaPort)))
 			}
 			select {
 			case <-ctx.Done():

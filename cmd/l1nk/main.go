@@ -29,7 +29,7 @@ func main() {
 	cfg := l1nk.Config{}
 	mode := flag.String("mode", string(l1nk.ModeCDJ), "how L1NK shows up on the link: cdj, rekordbox or encrypted (see Modes below)")
 	number := flag.Uint("number", 0x11, "cdj mode's Pro DJ Link device number: 0x11 to 0x14 show as a wired LINK source, 0x29 to 0x2c as a wireless one players must permit")
-	flag.StringVar(&cfg.Cabinet, "cabinet", "", "encrypted mode's cabinet: the folder holding the player's Pro DJ Link certificates (cacert.pem, serverCert.pem, serverPrivateKey.pem)")
+	flag.StringVar(&cfg.Cabinet, "cabinet", "", "encrypted mode's cabinet: the folder of Pro DJ Link certificates copied from your own player (cacert.pem, serverCert.pem, serverPrivateKey.pem)")
 	flag.StringVar(&cfg.DB, "db", filepath.Join(home, masterdb.DefaultPath), "rekordbox master.db")
 	flag.StringVar(&cfg.DiscoveryAddr, "discovery", "", "address to bind UDP 50000 on, such as the broadcast address when rekordbox holds the port")
 	flag.StringVar(&cfg.Interface, "interface", "en0", "network interface the players are on")
@@ -114,15 +114,19 @@ func usage() {
 L1NK serves a rekordbox library to Pro DJ Link players.
 
 Modes:
-  cdj        Default. Joins the link as a CDJ (-number, 0x11) that shares its library as a LINK source.
+  cdj        Default. Joins as a CDJ (-number, 0x11) sharing its library as a LINK source.
+             For CDJs such as the CDJ-3000. The OMNIS-DUO doesn't list it.
   rekordbox  Joins as rekordbox (device 0x29) over the plaintext link.
+             Use this for the OMNIS-DUO: it browses and loads tracks without a cabinet.
   encrypted  Joins as rekordbox over the encrypted link, as rekordbox 7 does with the OMNIS-DUO.
-             Needs -cabinet.
+             Optional: only for players that refuse plaintext. Needs -cabinet, copied from
+             your own player (/home/root/settings/cabinet/encryption on the OMNIS-DUO).
+             L1NK doesn't ship one.
 
 Examples:
-  l1nk -interface en1
-  l1nk -interface en1 -mode rekordbox
-  l1nk -interface en1 -mode encrypted -cabinet omnis-cabinet/encryption
+  l1nk -interface en1                    # CDJ-3000s
+  l1nk -interface en1 -mode rekordbox    # OMNIS-DUO
+  l1nk -interface en1 -mode encrypted -cabinet my-duo-cabinet
 
 Flags:
 `)
