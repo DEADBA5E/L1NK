@@ -112,6 +112,22 @@ func Serve(ctx context.Context, cfg Config) error {
 	if err := lib.Load(); err != nil {
 		return err
 	}
+	var peers *controlLink
+	if cfg.Cabinet != "" {
+		cab, err := cabinet.Load(cfg.Cabinet)
+		if err != nil {
+			return err
+		}
+		peers = newLink(cab, trace)
+		if raw, err := os.ReadFile(filepath.Join(cfg.Cabinet, "link50002.key")); err == nil {
+			k, err := session.ParseKey(string(raw))
+			if err != nil {
+				return errors.Wrap(err, "l1nk: link50002.key")
+			}
+			peers.addStatic(k)
+			trace("loaded static 50002 key from cabinet")
+		}
+	}
 	tracks, playlists := lib.Counts()
 	trace("library " + strconv.Itoa(tracks) + " tracks, " + strconv.Itoa(playlists) + " playlists")
 	addr := link.Addr.String()
@@ -153,12 +169,13 @@ func Serve(ctx context.Context, cfg Config) error {
 		return err
 	}
 	announcer := &Announcer{
-		Addr: link.Addr, Broadcast: link.Broadcast, Encrypted: cfg.Cabinet != "", MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
+		Addr: link.Addr, Broadcast: link.Broadcast, Encrypted: peers != nil, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
 		Playlists: playlists, Rekordbox: cfg.Rekordbox, Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
+		link: peers,
 	}
 	if announcer.Encrypted {
 		fs.Cipher = func(from netip.AddrPort, request []byte) ([]byte, func([]byte) []byte, bool) {
-			plain, seal, _, ok := openPeer(from.Addr().Unmap().String(), request)
+			plain, seal, _, ok := announcer.link.open(from.Addr().Unmap().String(), request)
 			if ok {
 				trace("nfs rx sealed from " + from.String() + " " + hex.EncodeToString(plain))
 			}
@@ -178,7 +195,7 @@ func Serve(ctx context.Context, cfg Config) error {
 				if err != nil {
 					return nil
 				}
-				k, ok := keys.get(ap.Addr().Unmap().String())
+				k, ok := announcer.link.tx.get(ap.Addr().Unmap().String())
 				if !ok {
 					return nil
 				}
@@ -189,26 +206,13 @@ func Serve(ctx context.Context, cfg Config) error {
 		errs <- db.Serve(ctx, query, dbl)
 	}()
 	go func() { errs <- fs.Serve(ctx) }()
-	if cfg.Cabinet != "" {
-		cab, err := cabinet.Load(cfg.Cabinet)
-		if err != nil {
-			return err
-		}
-		if raw, err := os.ReadFile(filepath.Join(cfg.Cabinet, "link50002.key")); err == nil {
-			k, err := session.ParseKey(string(raw))
-			if err != nil {
-				return errors.Wrap(err, "l1nk: link50002.key")
-			}
-			rxKeys.addStatic(k)
-			keys.addStatic(k)
-			trace("loaded static 50002 key from cabinet")
-		}
+	if peers != nil {
 		control, err := net.Listen("tcp4", net.JoinHostPort(addr, strconv.Itoa(ControlPort)))
 		if err != nil {
 			return errors.Wrap(err, "l1nk: control port")
 		}
 		workers++
-		go func() { errs <- serveControl(ctx, control, cab, trace) }()
+		go func() { errs <- peers.serve(ctx, control) }()
 	}
 	trace("serving " + strconv.Itoa(tracks) + " tracks as " + cfg.Name + " on " + addr)
 	var first error
