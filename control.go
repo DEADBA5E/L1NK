@@ -168,16 +168,6 @@ func (s *keyStore) staticKey() (session.Key, bool) {
 	return session.Key{}, false
 }
 
-func (s *keyStore) peers() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]string, 0, len(s.m))
-	for p := range s.m {
-		out = append(out, p)
-	}
-	return out
-}
-
 type helloConn struct {
 	net.Conn
 	hello []byte
@@ -400,11 +390,4 @@ func (l *controlLink) handle(ctx context.Context, conn net.Conn) {
 			return
 		}
 	}
-}
-
-func (l *controlLink) peers() []string {
-	if l == nil {
-		return nil
-	}
-	return l.tx.peers()
 }
