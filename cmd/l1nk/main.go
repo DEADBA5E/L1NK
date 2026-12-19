@@ -32,6 +32,7 @@ func main() {
 	flag.StringVar(&cfg.Cabinet, "cabinet", "", "encrypted mode's cabinet: the folder of Pro DJ Link certificates copied from your own player (cacert.pem, serverCert.pem, serverPrivateKey.pem)")
 	flag.StringVar(&cfg.DB, "db", filepath.Join(home, masterdb.DefaultPath), "rekordbox master.db")
 	flag.StringVar(&cfg.DiscoveryAddr, "discovery", "", "address to bind UDP 50000 on, such as the broadcast address when rekordbox holds the port")
+	flag.StringVar(&cfg.Export, "export", "", "a rekordbox USB or SD export to serve instead of master.db: the folder holding PIONEER/rekordbox/export.pdb, such as /Volumes/USB")
 	flag.StringVar(&cfg.Interface, "interface", "en0", "network interface the players are on")
 	flag.StringVar(&cfg.Name, "name", host, "name players show for this source")
 	flag.StringVar(&cfg.Share, "share", filepath.Join(home, masterdb.DefaultShare), "rekordbox share folder holding the analysis files")
@@ -87,6 +88,10 @@ func main() {
 	defer stop()
 	catalogSet := len(syncs) > 0
 	flag.Visit(func(f *flag.Flag) { catalogSet = catalogSet || f.Name == "catalog" })
+	if catalogSet && cfg.Export != "" {
+		fmt.Fprintln(os.Stderr, "l1nk: serve either -export or the catalog, not both")
+		os.Exit(2)
+	}
 	if catalogSet {
 		if *catalogDir == "" || (len(syncs) > 0 && *assetDir == "") {
 			fmt.Fprintln(os.Stderr, "l1nk: no config folder for the default catalog and assets; set -catalog and -assets")
@@ -111,7 +116,7 @@ func main() {
 func usage() {
 	fmt.Fprint(flag.CommandLine.Output(), `Usage: l1nk [-mode cdj|rekordbox|encrypted] [flags]
 
-L1NK serves a rekordbox library to Pro DJ Link players.
+L1NK serves a rekordbox library, or a rekordbox USB or SD export (-export), to Pro DJ Link players.
 
 Modes:
   cdj        Default. Joins as a CDJ (-number, 0x11) sharing its library as a LINK source.
@@ -127,6 +132,7 @@ Examples:
   l1nk -interface en1                    # CDJ-3000s
   l1nk -interface en1 -mode rekordbox    # OMNIS-DUO
   l1nk -interface en1 -mode encrypted -cabinet my-duo-cabinet
+  l1nk -interface en1 -export /Volumes/USB   # a USB or SD stick exported by rekordbox
 
 Flags:
 `)

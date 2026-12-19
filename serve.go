@@ -12,6 +12,7 @@ import (
 
 	"github.com/DEADBA5E/L1NK/cabinet"
 	"github.com/DEADBA5E/L1NK/dbserver"
+	"github.com/DEADBA5E/L1NK/export"
 	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/masterdb"
 	"github.com/DEADBA5E/L1NK/nfs"
@@ -53,6 +54,7 @@ type Config struct {
 	Cabinet       string
 	DB            string
 	DiscoveryAddr string
+	Export        string
 	Interface     string
 	Mode          Mode
 	Name          string
@@ -136,6 +138,13 @@ func Serve(ctx context.Context, cfg Config) error {
 		cfg.Number = rekordboxDevice
 	}
 	lib := &library.Library{Share: cfg.Share, Source: cfg.Source, Trace: trace, Waveforms: cfg.Waveforms}
+	if lib.Source == nil && cfg.Export != "" {
+		src, err := export.Open(cfg.Export)
+		if err != nil {
+			return err
+		}
+		lib.Generator, lib.Share, lib.Source = library.DEADBEA7{}, src.Dir, src
+	}
 	if lib.Source == nil {
 		db, err := masterdb.Open(cfg.DB)
 		if err != nil {
