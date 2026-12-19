@@ -1,0 +1,11 @@
+{
+  "base": "851f094d2c80997b58800b4d03180bd6cb014111",
+  "commit": "e2384bae04877ccdb51456fc368c38e38a101663",
+  "cost_usd": 0.2273905,
+  "findings": [],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change removes the sealed key-status broadcast from the cdj-mode announcer and its peers() helpers. It also rewrites the l1nk -h text so OMNIS-DUO users are pointed at rekordbox mode. Mode.check only allows a cabinet in encrypted mode, and encrypted mode always goes through serveRekordbox, so the removed loop could never run. The change is safe.",
+  "tree": "a248e617e6c09adda52fe3daebd29cb6b7ba91e1",
+  "version": 1
+}
