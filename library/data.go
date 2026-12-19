@@ -2,7 +2,6 @@ package library
 
 import (
 	"cmp"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -151,9 +150,9 @@ func (l *Library) artwork(req dbserver.Message) (dbserver.Reply, error) {
 		if err != nil || image == "" {
 			continue
 		}
-		b, err := os.ReadFile(mediumPath(l.Share, image))
+		b, err := l.readFile(mediumPath(l.Share, image))
 		if err != nil {
-			b, err = os.ReadFile(filepath.Join(l.Share, image))
+			b, err = l.readFile(filepath.Join(l.Share, image))
 		}
 		if err != nil {
 			return blobReply(req.Type, dbserver.TypeArtworkReply, statusNone, nil), errors.Wrap(err, "library: artwork")
@@ -222,7 +221,7 @@ func (l *Library) fileTags(t masterdb.Track, ext string) (map[string][]byte, err
 	if path == "" {
 		return nil, errors.Wrapf(ErrNoTag, "no %s file", ext)
 	}
-	return readTags(path)
+	return l.readTags(path)
 }
 
 func (l *Library) anlzTag(req dbserver.Message) (dbserver.Reply, error) {

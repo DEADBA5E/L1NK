@@ -2,7 +2,6 @@ package library
 
 import (
 	"encoding/binary"
-	"os"
 	"unicode/utf16"
 
 	"github.com/DEADBA5E/L1NK/masterdb"
@@ -11,8 +10,8 @@ import (
 
 var ErrNoTag = errors.New("library: analysis tag not found")
 
-func readTags(path string) (map[string][]byte, error) {
-	b, err := os.ReadFile(path)
+func (l *Library) readTags(path string) (map[string][]byte, error) {
+	b, err := l.readFile(path)
 	if err != nil {
 		return nil, errors.Wrap(err, "library: anlz")
 	}

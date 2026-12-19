@@ -38,7 +38,7 @@ func main() {
 	flag.StringVar(&cfg.Cabinet, "cabinet", "", "encrypted mode's cabinet: the folder of Pro DJ Link certificates copied from your own player (cacert.pem, serverCert.pem, serverPrivateKey.pem)")
 	flag.StringVar(&cfg.DB, "db", filepath.Join(home, masterdb.DefaultPath), "rekordbox master.db")
 	flag.StringVar(&cfg.DiscoveryAddr, "discovery", "", "address to bind UDP 50000 on, such as the broadcast address when rekordbox holds the port")
-	flag.StringVar(&cfg.Export, "export", "", "a rekordbox USB or SD export to serve instead of master.db: the folder holding PIONEER/rekordbox/export.pdb, such as /Volumes/USB")
+	flag.StringVar(&cfg.Export, "export", "", "a rekordbox USB or SD export to serve instead of master.db: the folder holding PIONEER/rekordbox/export.pdb, such as /Volumes/USB, or a player's media slot read over its Pro DJ Link NFS server, such as nfs://10.0.0.186/B for a CDJ's SD card (B) or USB stick (C)")
 	flag.StringVar(&cfg.Interface, "interface", "en0", "network interface the players are on")
 	flag.StringVar(&cfg.Name, "name", host, "name players show for this source")
 	flag.StringVar(&cfg.Share, "share", filepath.Join(home, masterdb.DefaultShare), "rekordbox share folder holding the analysis files")
@@ -139,6 +139,7 @@ Examples:
   l1nk -interface en1 -mode rekordbox    # OMNIS-DUO
   l1nk -interface en1 -mode encrypted -cabinet my-duo-cabinet
   l1nk -interface en1 -export /Volumes/USB   # a USB or SD stick exported by rekordbox
+  l1nk -interface en1 -mode rekordbox -export nfs://10.0.0.186/B   # the SD card in the CDJ at 10.0.0.186
 
 Flags:
 `)

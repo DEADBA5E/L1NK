@@ -2,6 +2,7 @@ package export
 
 import (
 	"cmp"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -17,6 +18,7 @@ const Database = "PIONEER/rekordbox/export.pdb"
 
 type Source struct {
 	Dir       string
+	FS        fs.FS
 	albums    []masterdb.Named
 	artists   []masterdb.Named
 	colors    []masterdb.Color
@@ -28,7 +30,15 @@ type Source struct {
 }
 
 func Open(root string) (*Source, error) {
-	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(Database)))
+	dir, err := filepath.Abs(root)
+	if err != nil {
+		return nil, errors.Wrap(err, "export")
+	}
+	return OpenFS(os.DirFS("/"), filepath.ToSlash(dir))
+}
+
+func OpenFS(fsys fs.FS, dir string) (*Source, error) {
+	b, err := fs.ReadFile(fsys, name(path.Join(dir, Database)))
 	if err != nil {
 		return nil, errors.Wrap(err, "export")
 	}
@@ -36,11 +46,7 @@ func Open(root string) (*Source, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir, err := filepath.Abs(root)
-	if err != nil {
-		return nil, errors.Wrap(err, "export")
-	}
-	s := &Source{Dir: dir, entries: entries(t[tablePlaylistEntries], 8, 4, 0), history: entries(t[tableHistoryEntries], 4, 0, 8)}
+	s := &Source{Dir: dir, FS: fsys, entries: entries(t[tablePlaylistEntries], 8, 4, 0), history: entries(t[tableHistoryEntries], 4, 0, 8)}
 	names := func(kind uint32, id int, name func(row) int) map[uint32]string {
 		out := map[uint32]string{}
 		for _, r := range t[kind] {
@@ -139,7 +145,11 @@ func (s *Source) abs(rel string) string {
 	if rel == "" {
 		return ""
 	}
-	return filepath.Join(s.Dir, filepath.FromSlash(rel))
+	return path.Join(s.Dir, rel)
+}
+
+func name(p string) string {
+	return strings.TrimPrefix(path.Clean(p), "/")
 }
 
 func (s *Source) All(table string) ([]masterdb.Named, error) {
@@ -157,7 +167,7 @@ func (s *Source) AllCues(trackID uint32) ([]masterdb.Cue, error) {
 	if !ok || s.tracks[i].AnalysisDataPath == "" {
 		return nil, nil
 	}
-	return cues(trackID, s.abs(s.tracks[i].AnalysisDataPath))
+	return cues(s.FS, trackID, s.abs(s.tracks[i].AnalysisDataPath))
 }
 
 func (*Source) Categories() ([]masterdb.Category, error) {

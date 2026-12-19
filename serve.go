@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 
@@ -28,7 +30,10 @@ const (
 	ModeRekordbox Mode = "rekordbox"
 )
 
-const cdjDevice = 0x11
+const (
+	cdjDevice   = 0x11
+	portmapPort = 111
+)
 
 func (m Mode) check(cabinet string) error {
 	switch m {
@@ -149,11 +154,17 @@ func Serve(ctx context.Context, cfg Config) error {
 	}
 	lib := &library.Library{Share: cfg.Share, Source: cfg.Source, Trace: trace, Waveforms: cfg.Waveforms}
 	if lib.Source == nil && cfg.Export != "" {
-		src, err := export.Open(cfg.Export)
+		src, remote, err := openExport(link.Addr, cfg.Export)
 		if err != nil {
 			return err
 		}
-		lib.Generator, lib.Share, lib.Source = library.DEADBEA7{}, src.Dir, src
+		lib.FS, lib.Share, lib.Source = src.FS, src.Dir, src
+		if remote == nil {
+			lib.Generator = library.DEADBEA7{}
+		} else {
+			defer func() { _ = remote.Close() }()
+			trace("reading export " + cfg.Export + " from " + remote.LocalAddr().String())
+		}
 	}
 	if lib.Source == nil {
 		db, err := masterdb.Open(cfg.DB)
@@ -218,7 +229,7 @@ func Serve(ctx context.Context, cfg Config) error {
 		return errors.Wrap(err, "l1nk: database port")
 	}
 	fs := &nfs.Server{
-		Addrs: []netip.Addr{link.Addr}, Files: lib.Files(), Groups: []string{link.Addr.String() + "/" + link.Mask.String()},
+		Addrs: []netip.Addr{link.Addr}, FS: lib.FS, Files: lib.Files(), Groups: []string{link.Addr.String() + "/" + link.Mask.String()},
 		NFSPort: nfs.NFSPort, PortmapPort: nfs.PortmapPort,
 	}
 	if err := fs.Listen(); err != nil {
@@ -283,4 +294,31 @@ func Serve(ctx context.Context, cfg Config) error {
 		}
 	}
 	return first
+}
+
+func openExport(local netip.Addr, root string) (*export.Source, *nfs.Client, error) {
+	u, err := url.Parse(root)
+	if err != nil || u.Scheme != "nfs" {
+		src, err := export.Open(root)
+		return src, nil, err
+	}
+	server, err := netip.ParseAddrPort(net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), strconv.Itoa(portmapPort))))
+	if err != nil {
+		return nil, nil, errors.Wrapf(err, "l1nk: export %s", root)
+	}
+	// ! A CDJ mounts only a media slot, named with its trailing slash: /B/ for SD, /C/ for USB.
+	dir := path.Clean("/" + u.Path)
+	if dir != "/" {
+		dir += "/"
+	}
+	c, err := nfs.Dial(local, server, dir)
+	if err != nil {
+		return nil, nil, errors.Wrapf(err, "l1nk: export %s", root)
+	}
+	src, err := export.OpenFS(c, "/")
+	if err != nil {
+		_ = c.Close()
+		return nil, nil, errors.Wrapf(err, "l1nk: export %s", root)
+	}
+	return src, c, nil
 }

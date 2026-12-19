@@ -2,7 +2,7 @@ package export
 
 import (
 	"encoding/binary"
-	"os"
+	"io/fs"
 	"strings"
 	"unicode/utf16"
 
@@ -12,7 +12,7 @@ import (
 
 const noLoop = 0xffffffff
 
-func cues(trackID uint32, dat string) ([]masterdb.Cue, error) {
+func cues(fsys fs.FS, trackID uint32, dat string) ([]masterdb.Cue, error) {
 	base := strings.TrimSuffix(dat, ".DAT")
 	for _, src := range []struct {
 		entry, file, tag string
@@ -21,8 +21,8 @@ func cues(trackID uint32, dat string) ([]masterdb.Cue, error) {
 		{entry: "PCP2", file: base + ".EXT", parse: extendedCue, tag: "PCO2"},
 		{entry: "PCPT", file: dat, parse: cue, tag: "PCOB"},
 	} {
-		b, err := os.ReadFile(src.file)
-		if errors.Is(err, os.ErrNotExist) {
+		b, err := fs.ReadFile(fsys, name(src.file))
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
