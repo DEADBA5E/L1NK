@@ -1,6 +1,7 @@
 package l1nk
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"net"
@@ -12,8 +13,9 @@ import (
 )
 
 const (
-	rekordboxDevice   = 0x29
-	typeSettingsQuery = 0x30
+	rekordboxDevice     = 0x29
+	rekordboxLastDevice = 0x2c
+	typeSettingsQuery   = 0x30
 )
 
 var rekordboxClaimDevices = []byte{0x11, 0x12, 0x29, 0x2a, 0x2b, 0x2c}
@@ -117,9 +119,11 @@ func (p *rbPeers) count() int {
 func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UDPConn) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	out := cmp.Or(a.Announce, discovery)
 	stop := context.AfterFunc(ctx, func() {
 		_ = discovery.Close()
 		_ = media.Close()
+		_ = out.Close()
 	})
 	defer stop()
 	peers := &rbPeers{}
@@ -128,7 +132,7 @@ func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UD
 	go func() { errs <- a.rbRespond(ctx, media) }()
 	bcast := net.UDPAddrFromAddrPort(netip.AddrPortFrom(a.Broadcast, DiscoveryPort))
 	send := func(b []byte) bool {
-		ok, err := a.send(discovery, b, bcast)
+		ok, err := a.send(out, b, bcast)
 		if err != nil {
 			errs <- errors.Wrap(err, "rekordbox: announce")
 			return false

@@ -3,6 +3,8 @@ package library
 import (
 	"cmp"
 	"context"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -28,6 +30,7 @@ type Source interface {
 }
 
 type Library struct {
+	FS         fs.FS
 	Generator  Generator
 	Share      string
 	Source     Source
@@ -97,6 +100,13 @@ func (l *Library) Files() []string {
 	}
 	slices.Sort(files)
 	return files
+}
+
+func (l *Library) readFile(name string) ([]byte, error) {
+	if l.FS == nil {
+		return os.ReadFile(name)
+	}
+	return fs.ReadFile(l.FS, strings.TrimPrefix(filepath.ToSlash(filepath.Clean(name)), "/"))
 }
 
 func (l *Library) Counts() (tracks, playlists int) {

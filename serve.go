@@ -6,12 +6,15 @@ import (
 	"encoding/hex"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 
 	"github.com/DEADBA5E/L1NK/cabinet"
 	"github.com/DEADBA5E/L1NK/dbserver"
+	"github.com/DEADBA5E/L1NK/export"
 	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/masterdb"
 	"github.com/DEADBA5E/L1NK/nfs"
@@ -27,7 +30,10 @@ const (
 	ModeRekordbox Mode = "rekordbox"
 )
 
-const cdjDevice = 0x11
+const (
+	cdjDevice   = 0x11
+	portmapPort = 111
+)
 
 func (m Mode) check(cabinet string) error {
 	switch m {
@@ -50,9 +56,11 @@ func (m Mode) rekordbox() bool {
 }
 
 type Config struct {
+	Addr          netip.Addr
 	Cabinet       string
 	DB            string
 	DiscoveryAddr string
+	Export        string
 	Interface     string
 	Mode          Mode
 	Name          string
@@ -71,7 +79,7 @@ type Link struct {
 	Mask      netip.Addr
 }
 
-func InterfaceLink(name string) (Link, error) {
+func InterfaceLink(name string, want netip.Addr) (Link, error) {
 	iface, err := net.InterfaceByName(name)
 	if err != nil {
 		return Link{}, errors.Wrap(err, "l1nk: interface")
@@ -89,6 +97,9 @@ func InterfaceLink(name string) (Link, error) {
 			continue
 		}
 		ip, mask := n.IP.To4(), net.IP(n.Mask).To4()
+		if want.IsValid() && netip.AddrFrom4([4]byte(ip)) != want.Unmap() {
+			continue
+		}
 		var bcast [4]byte
 		for i := range bcast {
 			bcast[i] = ip[i] | ^mask[i]
@@ -97,6 +108,9 @@ func InterfaceLink(name string) (Link, error) {
 			Addr: netip.AddrFrom4([4]byte(ip)), Broadcast: netip.AddrFrom4(bcast), MAC: [6]byte(iface.HardwareAddr),
 			Mask: netip.AddrFrom4([4]byte(mask)),
 		}, nil
+	}
+	if want.IsValid() {
+		return Link{}, errors.Newf("l1nk: %s has no address %s", name, want)
 	}
 	return Link{}, errors.Newf("l1nk: %s has no IPv4 address", name)
 }
@@ -127,15 +141,32 @@ func Serve(ctx context.Context, cfg Config) error {
 	if err := cfg.Mode.check(cfg.Cabinet); err != nil {
 		return err
 	}
-	link, err := InterfaceLink(cfg.Interface)
+	link, err := InterfaceLink(cfg.Interface, cfg.Addr)
 	if err != nil {
 		return err
 	}
+	if cfg.Addr.IsValid() {
+		ip := link.Addr.As4()
+		link.MAC = [6]byte{0x02, 0x00, ip[0], ip[1], ip[2], ip[3]}
+	}
 	cfg.Number = cmp.Or(cfg.Number, cdjDevice)
-	if cfg.Mode.rekordbox() {
+	if cfg.Mode.rekordbox() && (cfg.Number < rekordboxDevice || cfg.Number > rekordboxLastDevice) {
 		cfg.Number = rekordboxDevice
 	}
 	lib := &library.Library{Share: cfg.Share, Source: cfg.Source, Trace: trace, Waveforms: cfg.Waveforms}
+	if lib.Source == nil && cfg.Export != "" {
+		src, remote, err := openExport(link.Addr, cfg.Export)
+		if err != nil {
+			return err
+		}
+		lib.FS, lib.Share, lib.Source = src.FS, src.Dir, src
+		if remote == nil {
+			lib.Generator = library.DEADBEA7{}
+		} else {
+			defer func() { _ = remote.Close() }()
+			trace("reading export " + cfg.Export + " from " + remote.LocalAddr().String())
+		}
+	}
 	if lib.Source == nil {
 		db, err := masterdb.Open(cfg.DB)
 		if err != nil {
@@ -170,22 +201,28 @@ func Serve(ctx context.Context, cfg Config) error {
 	if discoveryAddr == "" {
 		discoveryAddr = "0.0.0.0"
 	}
-	discovery, err := net.ListenPacket("udp4", net.JoinHostPort(discoveryAddr, strconv.Itoa(DiscoveryPort)))
+	discovery, err := shared.ListenPacket(ctx, "udp4", net.JoinHostPort(discoveryAddr, strconv.Itoa(DiscoveryPort)))
 	if err != nil {
 		return errors.Wrap(err, "l1nk: discovery port")
 	}
-	media, err := net.ListenPacket("udp4", net.JoinHostPort(addr, strconv.Itoa(MediaPort)))
+	var announce *net.UDPConn
+	if discoveryAddr != "0.0.0.0" && discoveryAddr != addr {
+		if c, err := shared.ListenPacket(ctx, "udp4", net.JoinHostPort(addr, strconv.Itoa(DiscoveryPort))); err == nil {
+			announce = c.(*net.UDPConn)
+		}
+	}
+	media, err := shared.ListenPacket(ctx, "udp4", net.JoinHostPort(addr, strconv.Itoa(MediaPort)))
 	if err != nil {
 		_ = discovery.Close()
 		return errors.Wrap(err, "l1nk: media port")
 	}
-	query, err := net.Listen("tcp4", net.JoinHostPort(addr, strconv.Itoa(dbserver.PortQueryPort)))
+	query, err := shared.Listen(ctx, "tcp4", net.JoinHostPort(addr, strconv.Itoa(dbserver.PortQueryPort)))
 	if err != nil {
 		_ = discovery.Close()
 		_ = media.Close()
 		return errors.Wrap(err, "l1nk: port query")
 	}
-	dbl, err := net.Listen("tcp4", net.JoinHostPort(addr, "0"))
+	dbl, err := shared.Listen(ctx, "tcp4", net.JoinHostPort(addr, "0"))
 	if err != nil {
 		_ = discovery.Close()
 		_ = media.Close()
@@ -193,7 +230,7 @@ func Serve(ctx context.Context, cfg Config) error {
 		return errors.Wrap(err, "l1nk: database port")
 	}
 	fs := &nfs.Server{
-		Addrs: []netip.Addr{link.Addr}, Files: lib.Files(), Groups: []string{link.Addr.String() + "/" + link.Mask.String()},
+		Addrs: []netip.Addr{link.Addr}, FS: lib.FS, Files: lib.Files(), Groups: []string{link.Addr.String() + "/" + link.Mask.String()},
 		NFSPort: nfs.NFSPort, PortmapPort: nfs.PortmapPort,
 	}
 	if err := fs.Listen(); err != nil {
@@ -204,7 +241,7 @@ func Serve(ctx context.Context, cfg Config) error {
 		return err
 	}
 	announcer := &Announcer{
-		Addr: link.Addr, Broadcast: link.Broadcast, Encrypted: peers != nil, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
+		Addr: link.Addr, Announce: announce, Broadcast: link.Broadcast, Encrypted: peers != nil, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
 		Playlists: playlists, Rekordbox: cfg.Mode.rekordbox(), Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
 		link: peers,
 	}
@@ -242,7 +279,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	}()
 	go func() { errs <- fs.Serve(ctx) }()
 	if peers != nil {
-		control, err := net.Listen("tcp4", net.JoinHostPort(addr, strconv.Itoa(ControlPort)))
+		control, err := shared.Listen(ctx, "tcp4", net.JoinHostPort(addr, strconv.Itoa(ControlPort)))
 		if err != nil {
 			return errors.Wrap(err, "l1nk: control port")
 		}
@@ -258,4 +295,31 @@ func Serve(ctx context.Context, cfg Config) error {
 		}
 	}
 	return first
+}
+
+func openExport(local netip.Addr, root string) (*export.Source, *nfs.Client, error) {
+	u, err := url.Parse(root)
+	if err != nil || u.Scheme != "nfs" {
+		src, err := export.Open(root)
+		return src, nil, err
+	}
+	server, err := netip.ParseAddrPort(net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), strconv.Itoa(portmapPort))))
+	if err != nil {
+		return nil, nil, errors.Wrapf(err, "l1nk: export %s", root)
+	}
+	// ! A CDJ mounts only a media slot, named with its trailing slash: /B/ for SD, /C/ for USB.
+	dir := path.Clean("/" + u.Path)
+	if dir != "/" {
+		dir += "/"
+	}
+	c, err := nfs.Dial(local, server, dir)
+	if err != nil {
+		return nil, nil, errors.Wrapf(err, "l1nk: export %s", root)
+	}
+	src, err := export.OpenFS(c, "/")
+	if err != nil {
+		_ = c.Close()
+		return nil, nil, errors.Wrapf(err, "l1nk: export %s", root)
+	}
+	return src, c, nil
 }

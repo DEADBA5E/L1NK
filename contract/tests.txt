@@ -59,6 +59,22 @@ github.com/DEADBA5E/L1NK/dbserver_test
       menu
       rekordbox-empty
       setup
+github.com/DEADBA5E/L1NK/export_test
+  TestExport
+    Cues
+      classic
+      extended
+      unanalyzed
+    Library
+      analysis
+      artwork
+      counts
+      files
+    Open
+      missing
+      names
+      playlists
+      tracks
 github.com/DEADBA5E/L1NK/library
   TestGeneratedParity [slow]
     Tags
@@ -190,6 +206,26 @@ github.com/DEADBA5E/L1NK/masterdb
       key
       overflow
 github.com/DEADBA5E/L1NK/nfs
+  TestClient
+    Mount
+      missing
+      root
+    Read
+      across chunks
+      all
+      past end
+      seek
+      start
+      tail
+    ReadFile
+      direct
+      proxied
+    Stat
+      directory
+      file
+      invalid
+      missing
+      root
   TestListen
     Invalid
       file and directory

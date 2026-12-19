@@ -44,6 +44,7 @@ const (
 
 type Announcer struct {
 	Addr      netip.Addr
+	Announce  *net.UDPConn
 	Broadcast netip.Addr
 	Encrypted bool
 	MAC       [6]byte

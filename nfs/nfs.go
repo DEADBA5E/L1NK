@@ -117,6 +117,7 @@ type Server struct {
 	// ! Cipher opens a request from a peer on the encrypted link and returns
 	// ! the seal for its reply. Requests it cannot open are served as plaintext.
 	Cipher      func(from netip.AddrPort, request []byte) ([]byte, func([]byte) []byte, bool)
+	FS          fs.FS
 	Files       []string
 	Groups      []string
 	MountPort   int
@@ -143,7 +144,11 @@ func (s *Server) Listen() error {
 			return errors.Newf("nfs: cannot listen on %v", addr)
 		}
 	}
-	nodes, err := tree(s.Files)
+	root := s.FS
+	if root == nil {
+		root = os.DirFS("/")
+	}
+	nodes, err := tree(root, s.Files)
 	if err != nil {
 		return err
 	}
@@ -465,13 +470,14 @@ func (e *encoder) fattr(n *node, info fs.FileInfo) {
 type node struct {
 	children map[string]*node
 	dir      bool
+	fs       fs.FS
 	id       uint32
 	parent   *node
 	path     string
 }
 
-func tree(files []string) (map[uint32]*node, error) {
-	root := &node{children: map[string]*node{}, dir: true, path: "/"}
+func tree(fsys fs.FS, files []string) (map[uint32]*node, error) {
+	root := &node{children: map[string]*node{}, dir: true, fs: fsys, path: "/"}
 	nodes := map[uint32]*node{0: root}
 	paths := slices.Clone(files)
 	slices.Sort(paths)
@@ -488,7 +494,7 @@ func tree(files []string) (map[uint32]*node, error) {
 			dir := i < len(names)-1
 			child := n.children[name]
 			if child == nil {
-				child = &node{dir: dir, id: uint32(len(nodes)), parent: n, path: filepath.Join(n.path, name)}
+				child = &node{dir: dir, fs: fsys, id: uint32(len(nodes)), parent: n, path: path.Join(n.path, name)}
 				if dir {
 					child.children = map[string]*node{}
 				}
@@ -533,7 +539,7 @@ func (n *node) lookup(name string) (*node, uint32) {
 }
 
 func (n *node) stat() (fs.FileInfo, uint32) {
-	info, err := os.Stat(n.path)
+	info, err := fs.Stat(n.fs, n.name())
 	if err != nil {
 		return nil, status(err)
 	}
@@ -543,14 +549,25 @@ func (n *node) stat() (fs.FileInfo, uint32) {
 	return info, nfsOK
 }
 
+func (n *node) name() string {
+	if n.parent == nil {
+		return "."
+	}
+	return strings.TrimPrefix(n.path, "/")
+}
+
 func (n *node) read(offset, count uint32) ([]byte, uint32) {
-	f, err := os.Open(n.path)
+	f, err := n.fs.Open(n.name())
 	if err != nil {
 		return nil, status(err)
 	}
 	defer func() { _ = f.Close() }()
+	r, ok := f.(io.ReaderAt)
+	if !ok {
+		return nil, nfsIO
+	}
 	data := make([]byte, count)
-	read, err := f.ReadAt(data, int64(offset))
+	read, err := r.ReadAt(data, int64(offset))
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, nfsIO
 	}
