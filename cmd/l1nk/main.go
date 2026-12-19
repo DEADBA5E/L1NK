@@ -4,13 +4,14 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
 
-	"github.com/DEADBA5E/L1NK"
+	l1nk "github.com/DEADBA5E/L1NK"
 	"github.com/DEADBA5E/L1NK/catalog"
 	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/masterdb"
@@ -29,6 +30,11 @@ func main() {
 	cfg := l1nk.Config{}
 	mode := flag.String("mode", string(l1nk.ModeCDJ), "how L1NK shows up on the link: cdj, rekordbox or encrypted (see Modes below)")
 	number := flag.Uint("number", 0x11, "cdj mode's Pro DJ Link device number: 0x11 to 0x14 show as a wired LINK source, 0x29 to 0x2c as a wireless one players must permit")
+	flag.Func("addr", "address on -interface to serve from when it has several, such as a second address on a player's own network", func(v string) error {
+		a, err := netip.ParseAddr(v)
+		cfg.Addr = a
+		return err
+	})
 	flag.StringVar(&cfg.Cabinet, "cabinet", "", "encrypted mode's cabinet: the folder of Pro DJ Link certificates copied from your own player (cacert.pem, serverCert.pem, serverPrivateKey.pem)")
 	flag.StringVar(&cfg.DB, "db", filepath.Join(home, masterdb.DefaultPath), "rekordbox master.db")
 	flag.StringVar(&cfg.DiscoveryAddr, "discovery", "", "address to bind UDP 50000 on, such as the broadcast address when rekordbox holds the port")

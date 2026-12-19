@@ -50,6 +50,7 @@ func (m Mode) rekordbox() bool {
 }
 
 type Config struct {
+	Addr          netip.Addr
 	Cabinet       string
 	DB            string
 	DiscoveryAddr string
@@ -71,7 +72,7 @@ type Link struct {
 	Mask      netip.Addr
 }
 
-func InterfaceLink(name string) (Link, error) {
+func InterfaceLink(name string, want netip.Addr) (Link, error) {
 	iface, err := net.InterfaceByName(name)
 	if err != nil {
 		return Link{}, errors.Wrap(err, "l1nk: interface")
@@ -89,6 +90,9 @@ func InterfaceLink(name string) (Link, error) {
 			continue
 		}
 		ip, mask := n.IP.To4(), net.IP(n.Mask).To4()
+		if want.IsValid() && netip.AddrFrom4([4]byte(ip)) != want.Unmap() {
+			continue
+		}
 		var bcast [4]byte
 		for i := range bcast {
 			bcast[i] = ip[i] | ^mask[i]
@@ -97,6 +101,9 @@ func InterfaceLink(name string) (Link, error) {
 			Addr: netip.AddrFrom4([4]byte(ip)), Broadcast: netip.AddrFrom4(bcast), MAC: [6]byte(iface.HardwareAddr),
 			Mask: netip.AddrFrom4([4]byte(mask)),
 		}, nil
+	}
+	if want.IsValid() {
+		return Link{}, errors.Newf("l1nk: %s has no address %s", name, want)
 	}
 	return Link{}, errors.Newf("l1nk: %s has no IPv4 address", name)
 }
@@ -127,9 +134,12 @@ func Serve(ctx context.Context, cfg Config) error {
 	if err := cfg.Mode.check(cfg.Cabinet); err != nil {
 		return err
 	}
-	link, err := InterfaceLink(cfg.Interface)
+	link, err := InterfaceLink(cfg.Interface, cfg.Addr)
 	if err != nil {
 		return err
+	}
+	if cfg.Addr.IsValid() {
+		link.MAC[0] |= 0x02
 	}
 	cfg.Number = cmp.Or(cfg.Number, cdjDevice)
 	if cfg.Mode.rekordbox() {
@@ -170,22 +180,28 @@ func Serve(ctx context.Context, cfg Config) error {
 	if discoveryAddr == "" {
 		discoveryAddr = "0.0.0.0"
 	}
-	discovery, err := net.ListenPacket("udp4", net.JoinHostPort(discoveryAddr, strconv.Itoa(DiscoveryPort)))
+	discovery, err := shared.ListenPacket(ctx, "udp4", net.JoinHostPort(discoveryAddr, strconv.Itoa(DiscoveryPort)))
 	if err != nil {
 		return errors.Wrap(err, "l1nk: discovery port")
 	}
-	media, err := net.ListenPacket("udp4", net.JoinHostPort(addr, strconv.Itoa(MediaPort)))
+	var announce *net.UDPConn
+	if discoveryAddr != "0.0.0.0" && discoveryAddr != addr {
+		if c, err := shared.ListenPacket(ctx, "udp4", net.JoinHostPort(addr, strconv.Itoa(DiscoveryPort))); err == nil {
+			announce = c.(*net.UDPConn)
+		}
+	}
+	media, err := shared.ListenPacket(ctx, "udp4", net.JoinHostPort(addr, strconv.Itoa(MediaPort)))
 	if err != nil {
 		_ = discovery.Close()
 		return errors.Wrap(err, "l1nk: media port")
 	}
-	query, err := net.Listen("tcp4", net.JoinHostPort(addr, strconv.Itoa(dbserver.PortQueryPort)))
+	query, err := shared.Listen(ctx, "tcp4", net.JoinHostPort(addr, strconv.Itoa(dbserver.PortQueryPort)))
 	if err != nil {
 		_ = discovery.Close()
 		_ = media.Close()
 		return errors.Wrap(err, "l1nk: port query")
 	}
-	dbl, err := net.Listen("tcp4", net.JoinHostPort(addr, "0"))
+	dbl, err := shared.Listen(ctx, "tcp4", net.JoinHostPort(addr, "0"))
 	if err != nil {
 		_ = discovery.Close()
 		_ = media.Close()
@@ -204,7 +220,7 @@ func Serve(ctx context.Context, cfg Config) error {
 		return err
 	}
 	announcer := &Announcer{
-		Addr: link.Addr, Broadcast: link.Broadcast, Encrypted: peers != nil, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
+		Addr: link.Addr, Announce: announce, Broadcast: link.Broadcast, Encrypted: peers != nil, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number,
 		Playlists: playlists, Rekordbox: cfg.Mode.rekordbox(), Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
 		link: peers,
 	}
@@ -242,7 +258,7 @@ func Serve(ctx context.Context, cfg Config) error {
 	}()
 	go func() { errs <- fs.Serve(ctx) }()
 	if peers != nil {
-		control, err := net.Listen("tcp4", net.JoinHostPort(addr, strconv.Itoa(ControlPort)))
+		control, err := shared.Listen(ctx, "tcp4", net.JoinHostPort(addr, strconv.Itoa(ControlPort)))
 		if err != nil {
 			return errors.Wrap(err, "l1nk: control port")
 		}
