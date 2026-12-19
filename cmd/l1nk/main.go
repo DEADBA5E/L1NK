@@ -29,7 +29,7 @@ func main() {
 	host, _ := os.Hostname()
 	cfg := l1nk.Config{}
 	mode := flag.String("mode", string(l1nk.ModeCDJ), "how L1NK shows up on the link: cdj, rekordbox or encrypted (see Modes below)")
-	number := flag.Uint("number", 0x11, "cdj mode's Pro DJ Link device number: 0x11 to 0x14 show as a wired LINK source, 0x29 to 0x2c as a wireless one players must permit")
+	number := flag.Uint("number", 0x11, "Pro DJ Link device number. cdj mode: 0x11 to 0x14 show as a wired LINK source, 0x29 to 0x2c as a wireless one players must permit. rekordbox modes: 0x29 to 0x2c, a different one for each L1NK on the link")
 	flag.Func("addr", "address on -interface to serve from when it has several, such as a second address on a player's own network", func(v string) error {
 		a, err := netip.ParseAddr(v)
 		cfg.Addr = a
@@ -66,8 +66,8 @@ func main() {
 	cfg.Mode = l1nk.Mode(*mode)
 	numberSet := false
 	flag.Visit(func(f *flag.Flag) { numberSet = numberSet || f.Name == "number" })
-	if numberSet && cfg.Mode != l1nk.ModeCDJ {
-		fmt.Fprintln(os.Stderr, "l1nk: -number is only for cdj mode; rekordbox and encrypted modes are always device 0x29")
+	if numberSet && cfg.Mode != l1nk.ModeCDJ && (*number < 0x29 || *number > 0x2c) {
+		fmt.Fprintln(os.Stderr, "l1nk: in rekordbox and encrypted modes -number must be 0x29 to 0x2c")
 		os.Exit(2)
 	}
 	modes := map[string]library.Waveforms{"auto": library.WaveformsAuto, "generate": library.WaveformsGenerate, "library": library.WaveformsLibrary}

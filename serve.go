@@ -146,10 +146,11 @@ func Serve(ctx context.Context, cfg Config) error {
 		return err
 	}
 	if cfg.Addr.IsValid() {
-		link.MAC[0] |= 0x02
+		ip := link.Addr.As4()
+		link.MAC = [6]byte{0x02, 0x00, ip[0], ip[1], ip[2], ip[3]}
 	}
 	cfg.Number = cmp.Or(cfg.Number, cdjDevice)
-	if cfg.Mode.rekordbox() {
+	if cfg.Mode.rekordbox() && (cfg.Number < rekordboxDevice || cfg.Number > rekordboxLastDevice) {
 		cfg.Number = rekordboxDevice
 	}
 	lib := &library.Library{Share: cfg.Share, Source: cfg.Source, Trace: trace, Waveforms: cfg.Waveforms}

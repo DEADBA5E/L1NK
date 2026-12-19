@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	rekordboxDevice   = 0x29
-	typeSettingsQuery = 0x30
+	rekordboxDevice     = 0x29
+	rekordboxLastDevice = 0x2c
+	typeSettingsQuery   = 0x30
 )
 
 var rekordboxClaimDevices = []byte{0x11, 0x12, 0x29, 0x2a, 0x2b, 0x2c}
