@@ -32,7 +32,8 @@ func TXT(name, version string) []string {
 }
 
 func Advertise(name, version string, port int, ifaces []net.Interface) (func(), error) {
-	s, err := zeroconf.Register(Instance(name, port, ifaces), Service, Domain, port, TXT(name, version), ifaces)
+	instance := Instance(name, port, ifaces)
+	s, err := zeroconf.RegisterProxy(instance, Service, Domain, port, Host(port, ifaces), addrs(ifaces), TXT(name, version), ifaces)
 	if err != nil {
 		return nil, errors.Wrap(err, "nowplaying: advertise")
 	}
@@ -43,15 +44,52 @@ func Instance(name string, port int, ifaces []net.Interface) string {
 	if port != DefaultPort {
 		name += "-" + strconv.Itoa(port)
 	}
+	if id := hardware(ifaces); id != "" {
+		return name + "-" + id
+	}
+	return name
+}
+
+func Host(port int, ifaces []net.Interface) string {
+	host := "l1nk"
+	if port != DefaultPort {
+		host += "-" + strconv.Itoa(port)
+	}
+	if id := hardware(ifaces); id != "" {
+		host += "-" + id
+	}
+	return host
+}
+
+func hardware(ifaces []net.Interface) string {
 	if len(ifaces) == 0 {
 		ifaces, _ = net.Interfaces()
 	}
 	for _, i := range ifaces {
 		if i.Flags&net.FlagLoopback == 0 && len(i.HardwareAddr) == 6 {
-			return name + "-" + hex.EncodeToString(i.HardwareAddr[3:])
+			return hex.EncodeToString(i.HardwareAddr[3:])
 		}
 	}
-	return name
+	return ""
+}
+
+func addrs(ifaces []net.Interface) []string {
+	if len(ifaces) == 0 {
+		ifaces, _ = net.Interfaces()
+	}
+	var ips []string
+	for _, i := range ifaces {
+		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		as, _ := i.Addrs()
+		for _, a := range as {
+			if p, err := netip.ParsePrefix(a.String()); err == nil && !p.Addr().IsLinkLocalUnicast() {
+				ips = append(ips, p.Addr().String())
+			}
+		}
+	}
+	return ips
 }
 
 func Browse(ctx context.Context, ifaces []net.Interface, found func(Peer)) error {

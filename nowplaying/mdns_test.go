@@ -59,6 +59,25 @@ func TestMDNS(t *testing.T) {
 			})
 		}
 	})
+	t.Run("Host", func(t *testing.T) {
+		mac := []net.Interface{{HardwareAddr: net.HardwareAddr{2, 0, 0, 0x9c, 0xcc, 0}}}
+		for _, tc := range []struct {
+			ifaces []net.Interface
+			name   string
+			port   int
+			want   string
+		}{
+			{ifaces: mac, name: "mac-suffix", port: DefaultPort, want: "l1nk-9ccc00"},
+			{ifaces: []net.Interface{{Flags: net.FlagLoopback}}, name: "no-mac", port: DefaultPort, want: "l1nk"},
+			{ifaces: mac, name: "other-port", port: 9000, want: "l1nk-9000-9ccc00"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				if got := Host(tc.port, tc.ifaces); got != tc.want {
+					t.Fatalf("host %q, want %q", got, tc.want)
+				}
+			})
+		}
+	})
 	t.Run("Peer", func(t *testing.T) {
 		for _, tc := range []struct {
 			entry  zeroconf.ServiceEntry
