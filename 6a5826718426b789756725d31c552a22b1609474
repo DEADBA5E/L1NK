@@ -1,0 +1,30 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "4e7e636931b2ca2bc04bcbb65c6de17c8f1a754d",
+  "cost_usd": 0.7697824,
+  "findings": [
+    {
+      "file": "nowplaying/mdns.go",
+      "line": 56,
+      "message": "Host now derives the mDNS host name from os.Hostname alone, so two OMNIS-DUOs with the same hostname both publish A records for the same name, e.g. duo-l1nk.local. grandcat/zeroconf's resolver adds every A record for a host name to every entry using that name, and peer() takes the first IPv4. Both instances can then resolve to one Duo's address, and follow() dedups by address, so one Duo is silently dropped. That is the case a607b99 set out to fix. Keep the MAC suffix in the host, e.g. \u003chostname\u003e-\u003cid\u003e-l1nk.",
+      "severity": "blocking"
+    },
+    {
+      "file": "nowplaying/watch.go",
+      "line": 133,
+      "message": "Browse skips any peer whose TXT name equals its own, and Store.echo drops decks whose Origin equals its own name. So two same-hostname Duos running -upstream auto never follow each other, and their decks would be dropped as echoes even if they did. If identical hostnames are expected, identify self and origin by instance (name plus MAC suffix) rather than by name.",
+      "severity": "advice"
+    },
+    {
+      "file": "nowplaying/mdns.go",
+      "line": 38,
+      "message": "Advertise builds the host from hostname() rather than the -name/-watch-name the feed is advertised under. A user who sets -name still gets a host named after the computer. Passing the name in would also make the function testable without the OS hostname.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change adds the now-playing watcher: passive link monitoring, track and art lookup, an HTTP/SSE feed, mDNS discovery and following, and `l1nk watch` / `l1nk -watch`. It is mostly sound, but the final commit names the mDNS host after the hostname. That brings back the same-hostname collision that a607b99 fixed.",
+  "tree": "6a5826718426b789756725d31c552a22b1609474",
+  "version": 1
+}
