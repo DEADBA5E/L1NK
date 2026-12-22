@@ -294,9 +294,10 @@ github.com/DEADBA5E/L1NK/nowplaying_test
       no-art
       tag
       untagged
-    NFS
-    Slow
+    Media
       dbserver-until-export-loads
+      swapped-media
+    NFS
   TestServer
     API
       art

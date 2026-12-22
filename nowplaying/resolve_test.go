@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/DEADBA5E/L1NK/dbserver"
 	"github.com/DEADBA5E/L1NK/export"
@@ -203,7 +204,7 @@ func TestResolver(t *testing.T) {
 			})
 		}
 	})
-	t.Run("Slow", func(t *testing.T) {
+	t.Run("Media", func(t *testing.T) {
 		for _, tc := range []struct {
 			name string
 			test func(t *testing.T)
@@ -225,6 +226,32 @@ func TestResolver(t *testing.T) {
 				got, err = r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: 2}, loopback)
 				if err != nil || got.Via != "export" || got.Title != "new key" || mounts != 2 {
 					t.Fatalf("track %+v after %d mounts", got, mounts)
+				}
+			}},
+			{name: "swapped-media", test: func(t *testing.T) {
+				fsys := exportFS(t)
+				fsys[getIt] = &fstest.MapFile{Data: tagged(apic(3, cover))}
+				var mounts int
+				r := &nowplaying.Resolver{Art: &nowplaying.Art{}, Mount: mountFS(fsys, &mounts), QueryPort: port}
+				media := nowplaying.Media{Addr: loopback, Slot: nowplaying.SlotSD}
+				key := nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: 1}
+				if err := r.Warm(context.Background(), media); err != nil {
+					t.Fatal(err)
+				}
+				if got, err := r.Resolve(context.Background(), key, loopback); err != nil || got.Via != "export" || got.Art != nowplaying.Hash(cover) {
+					t.Fatalf("track %+v %v", got, err)
+				}
+				fsys[export.Database].ModTime = time.Unix(1, 0)
+				fsys[getIt] = &fstest.MapFile{Data: tagged(apic(3, back))}
+				got, err := r.Resolve(context.Background(), key, loopback)
+				if err != nil || got.Via != "dbserver" || got.Art != nowplaying.Hash(back) {
+					t.Fatalf("track %+v %v after the media changed", got, err)
+				}
+				if err := r.Warm(context.Background(), media); err != nil {
+					t.Fatal(err)
+				}
+				if got, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: 2}, loopback); err != nil || got.Via != "export" {
+					t.Fatalf("track %+v %v from the reloaded export", got, err)
 				}
 			}},
 		} {
@@ -350,3 +377,5 @@ func (s *slowFS) Open(name string) (fs.File, error) {
 	}
 	return s.FS.Open(name)
 }
+
+func (s *slowFS) Stat(name string) (fs.FileInfo, error) { return fs.Stat(s.FS, name) }
