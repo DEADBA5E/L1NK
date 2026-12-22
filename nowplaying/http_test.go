@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -220,9 +221,9 @@ func testSilent(t *testing.T) {
 }
 
 func testArtLoop(t *testing.T) {
-	hits := 0
+	var hits atomic.Int32
 	loop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
+		hits.Add(1)
 		if r.Header.Get("X-L1NK-Forwarded") == "" {
 			t.Errorf("upstream art request not marked as forwarded")
 		}
@@ -237,8 +238,8 @@ func testArtLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	if resp, _ := get(t, srv.URL+"/art/abc"); resp.StatusCode != http.StatusNotFound || hits != 1 {
-		t.Fatalf("status %d after %d upstream hits", resp.StatusCode, hits)
+	if resp, _ := get(t, srv.URL+"/art/abc"); resp.StatusCode != http.StatusNotFound || hits.Load() != 1 {
+		t.Fatalf("status %d after %d upstream hits", resp.StatusCode, hits.Load())
 	}
 }
 
