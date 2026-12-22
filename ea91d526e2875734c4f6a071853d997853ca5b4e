@@ -1,0 +1,24 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "8e6a1ed7aa9c485afbb0bc8eaf91a02b38db6c05",
+  "cost_usd": 0.8851181000000001,
+  "findings": [
+    {
+      "file": "nowplaying/watch.go",
+      "line": 134,
+      "message": "With -upstream auto, a watcher skips any peer whose advertised name equals its own, and Store.echo drops every deck whose Origin matches its own name. Two OMNIS-DUOs that share a hostname, which these commits now advertise separately, still can't follow each other: each treats the other as itself. Telling self from peer by instance or address instead of the display name would close that gap.",
+      "severity": "advice"
+    },
+    {
+      "file": "nowplaying/http_test.go",
+      "line": 215,
+      "message": "`hits` is incremented in the httptest handler goroutine and read by the test goroutine with no lock or atomic. The race detector doesn't count the TCP round trip as synchronisation, so `go test -race` will likely flag art-not-forwarded-twice. Use an atomic.Int32.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds the nowplaying package and the `l1nk watch` / `l1nk -watch` commands: a passive link monitor, per-deck state with on-air inference, track and art lookup over NFS and dbserver, an HTTP/SSE feed, and following other watchers found over mDNS. It looks sound overall. The two findings are a gap in support for watchers that share a hostname and a likely race-detector failure in one test.",
+  "tree": "ea91d526e2875734c4f6a071853d997853ca5b4e",
+  "version": 1
+}
