@@ -3,6 +3,7 @@ package nowplaying
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -19,6 +20,7 @@ const (
 	APIPath        = "/api"
 	DefaultPort    = 8791
 	Heartbeat      = 5 * time.Second
+	Silence        = 3 * Heartbeat
 	maxArt         = 16 << 20
 	reconnectAfter = 2 * time.Second
 )
@@ -142,6 +144,8 @@ func BaseURL(upstream string) string {
 
 type Follower struct {
 	Client   *http.Client
+	Retry    time.Duration
+	Silence  time.Duration
 	Store    *Store
 	Trace    func(string)
 	Upstream string
@@ -159,13 +163,18 @@ func (f *Follower) Run(ctx context.Context) error {
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(reconnectAfter):
+		case <-time.After(cmp.Or(f.Retry, reconnectAfter)):
 		}
 	}
 	return nil
 }
 
 func (f *Follower) stream(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	silence := cmp.Or(f.Silence, Silence)
+	idle := time.AfterFunc(silence, cancel)
+	defer idle.Stop()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, BaseURL(f.Upstream)+APIPath+"/events", nil)
 	if err != nil {
 		return err
@@ -186,15 +195,20 @@ func (f *Follower) stream(ctx context.Context) error {
 	if f.Trace != nil {
 		f.Trace("following " + f.Upstream)
 	}
-	return f.read(resp.Body)
+	err = f.read(resp.Body, func() { idle.Reset(silence) })
+	if !idle.Stop() && ctx.Err() != nil {
+		return errors.Newf("nowplaying: upstream %s went silent", f.Upstream)
+	}
+	return err
 }
 
-func (f *Follower) read(body io.Reader) error {
+func (f *Follower) read(body io.Reader, alive func()) error {
 	r := bufio.NewReaderSize(body, 1<<16)
 	var typ string
 	var data bytes.Buffer
 	for {
 		line, err := r.ReadBytes('\n')
+		alive()
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				return nil

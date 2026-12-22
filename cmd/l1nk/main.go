@@ -120,13 +120,12 @@ func main() {
 		}
 		cfg.Share, cfg.Source, cfg.Waveforms = c.Dir, c, library.WaveformsLibrary
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	watched := make(chan error, 1)
 	if *watching {
 		wt := w.watcher(cfg.Interface, cfg.Trace)
 		wt.Ports, cfg.Observer = []int{l1nk.BeatPort}, wt.Store
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithCancel(ctx)
-		defer cancel()
 		go func() {
 			err := wt.Run(ctx)
 			cancel()
@@ -136,6 +135,7 @@ func main() {
 		watched <- nil
 	}
 	err := l1nk.Serve(ctx, cfg)
+	cancel()
 	if werr := <-watched; err == nil {
 		err = werr
 	}

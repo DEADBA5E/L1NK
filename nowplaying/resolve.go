@@ -134,19 +134,16 @@ func (r *Resolver) Resolve(ctx context.Context, k Key, addr netip.Addr) (Track, 
 		return t, nil
 	}
 	exported := fsys != nil && exportErr == nil
-	stale := false
 	if exported {
 		if src, ready := r.loaded(media).ready(); ready {
-			t, ok = find(src, k.Track)
-			stale = !ok
+			t, _ = find(src, k.Track)
 		}
 	}
 	var blob []byte
 	if t.Via == "" {
 		var err error
 		if t, blob, err = r.fromDBServer(addr, k); err != nil && exported {
-			t, exportErr = r.export(media, stale).track(ctx, k.Track)
-			stale = false
+			t, exportErr = r.export(media).track(ctx, k.Track)
 		}
 		if t.Via == "" {
 			return Track{}, errors.Wrapf(err, "export: %v; dbserver", exportErr)
@@ -161,7 +158,7 @@ func (r *Resolver) Resolve(ctx context.Context, k Key, addr netip.Addr) (Track, 
 	r.mu.Unlock()
 	r.trace("resolved " + k.String() + " via " + t.Via + ": " + t.Artist + " - " + t.Title + " art " + cmp.Or(t.ArtFrom, "none"))
 	if exported {
-		r.export(media, stale)
+		r.export(media)
 	}
 	return t, nil
 }
@@ -227,7 +224,7 @@ func (r *Resolver) loaded(m Media) *loading {
 }
 
 func (r *Resolver) Warm(ctx context.Context, m Media) error {
-	l := r.export(m, false)
+	l := r.export(m)
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -256,16 +253,13 @@ func (l *loading) ready() (*export.Source, bool) {
 	}
 }
 
-func (l *loading) current(reload bool) bool {
+func (l *loading) current() bool {
 	select {
 	case <-l.done:
+		return l.err == nil || time.Since(l.at) < RetryAfter
 	default:
 		return true
 	}
-	if l.err != nil {
-		return time.Since(l.at) < RetryAfter
-	}
-	return !reload
 }
 
 func (l *loading) track(ctx context.Context, id uint32) (Track, error) {
@@ -284,10 +278,10 @@ func (l *loading) track(ctx context.Context, id uint32) (Track, error) {
 	return t, nil
 }
 
-func (r *Resolver) export(m Media, reload bool) *loading {
+func (r *Resolver) export(m Media) *loading {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if l := r.exports[m]; l != nil && l.current(reload) {
+	if l := r.exports[m]; l != nil && l.current() {
 		return l
 	}
 	if r.exports == nil {

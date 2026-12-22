@@ -62,6 +62,7 @@ func TestServer(t *testing.T) {
 		}{
 			{name: "merges-upstream-decks", test: testFollow},
 			{name: "skips-own-echo", test: testEcho},
+			{name: "reconnects-when-silent", test: testSilent},
 		} {
 			t.Run(tc.name, func(t *testing.T) { tc.test(t) })
 		}
@@ -184,5 +185,34 @@ func testEcho(t *testing.T) {
 	s.MergeDeck("duo", nowplaying.Deck{Origin: "mac", Player: 3})
 	if snap := s.Snapshot(); len(snap.Decks) != 1 || snap.Decks[0].Player != 2 {
 		t.Fatalf("decks %+v", snap.Decks)
+	}
+}
+
+func testSilent(t *testing.T) {
+	connects := make(chan struct{}, 8)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		connects <- struct{}{}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, `event: snapshot`+"\n"+`data: {"decks":[{"player":3,"playing":true}]}`+"\n\n")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	s := &nowplaying.Store{Name: "mac"}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- (&nowplaying.Follower{Retry: time.Millisecond, Silence: 20 * time.Millisecond, Store: s, Upstream: srv.URL}).Run(ctx)
+	}()
+	for range 2 {
+		select {
+		case <-connects:
+		case <-time.After(time.Second):
+			t.Fatal("follower did not reconnect to a silent upstream")
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

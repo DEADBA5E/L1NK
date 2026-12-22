@@ -306,6 +306,7 @@ github.com/DEADBA5E/L1NK/nowplaying_test
       upstream-art
     Follow
       merges-upstream-decks
+      reconnects-when-silent
       skips-own-echo
   TestStore
     Beats
