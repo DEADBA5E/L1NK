@@ -59,6 +59,14 @@ func TestStatus(t *testing.T) {
 				want: l1nk.PlayerStatus{BPM: 128, Beat: 17, BeatInBar: 1, Extended: true, Master: true, Model: "CDJ-2000NXS2", OnAir: true, Pitch: 2, Play: 3, Player: 2, Playing: true}},
 			{name: "nxs2-paused", packet: func(t *testing.T) []byte { return fixture(t, "nxs2-status-paused") }, tempo: 122.6325,
 				want: l1nk.PlayerStatus{BPM: 124.5, Extended: true, Model: "CDJ-2000NXS2", OnAir: true, Pitch: -1.5, Play: 5, Player: 3}},
+			{name: "duo-empty", packet: func(t *testing.T) []byte { return fixture(t, "duo-status-empty") },
+				want: l1nk.PlayerStatus{Extended: true, Model: "OMNIS-DUO", OnAir: true, Player: 11}},
+			{name: "duo-cued", packet: func(t *testing.T) []byte { return fixture(t, "duo-status-cued") }, tempo: 110.97,
+				want: l1nk.PlayerStatus{BPM: 110.97, Extended: true, Model: "OMNIS-DUO", OnAir: true, Play: 6, Player: 11, Slot: 4, Source: 0x29, Track: 21414396, TrackType: 1}},
+			{name: "cdj3000-ended", packet: func(t *testing.T) []byte { return fixture(t, "cdj3000-status-ended") }, tempo: 132.37,
+				want: l1nk.PlayerStatus{BPM: 132.37, Beat: 44, BeatInBar: 1, Extended: true, Model: "CDJ-3000", Play: 0x11, Player: 1, Slot: 3, Source: 1, Track: 3, TrackType: 2}},
+			{name: "omnisduo-emulated-empty", packet: func(t *testing.T) []byte { return fixture(t, "omnisduo-emulated-status-empty") },
+				want: l1nk.PlayerStatus{Extended: true, Model: "OMNIS-DUO", OnAir: true, Player: 11}},
 			{name: "cdj3000-sync-off-air", packet: func(*testing.T) []byte {
 				return cdj3000Status(1, 2, 3, 0xec700d, 12000, 0x100000, 0x40|0x10, 33)
 			}, tempo: 120, want: l1nk.PlayerStatus{BPM: 120, Beat: 33, BeatInBar: 1, Extended: true, Model: "CDJ-3000", Play: 3, Player: 1, Playing: true, Slot: 3, Source: 2, Sync: true, Track: 0xec700d, TrackType: 1}},
@@ -83,7 +91,7 @@ func TestStatus(t *testing.T) {
 				}
 				got.Pitch = tc.want.Pitch
 				if got != tc.want {
-					t.Fatalf("status\n %+v\nwant\n %+v", got, tc.want)
+					t.Fatalf("status\n %#v\nwant\n %#v", got, tc.want)
 				}
 			})
 		}

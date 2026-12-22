@@ -196,6 +196,7 @@ func (a *Announcer) rbDiscover(ctx context.Context, discovery *net.UDPConn, peer
 		host := from.Addr().Unmap()
 		if host != a.Addr {
 			peers.seen(host.String())
+			a.device(buf[:n], host)
 		}
 	}
 }

@@ -14,12 +14,15 @@ type Monitor struct {
 	Observer  Observer
 }
 
-func (m *Monitor) Listen(ctx context.Context, addr string) error {
+func (m *Monitor) Listen(ctx context.Context, addr string, ports ...int) error {
 	if addr == "" {
 		addr = "0.0.0.0"
 	}
+	if len(ports) == 0 {
+		ports = []int{DiscoveryPort, BeatPort, MediaPort}
+	}
 	var conns []*net.UDPConn
-	for _, port := range []int{DiscoveryPort, BeatPort, MediaPort} {
+	for _, port := range ports {
 		c, err := shared.ListenPacket(ctx, "udp4", net.JoinHostPort(addr, strconv.Itoa(port)))
 		if err != nil {
 			for _, c := range conns {

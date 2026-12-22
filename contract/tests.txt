@@ -389,8 +389,12 @@ github.com/DEADBA5E/L1NK_test
       short
       status
     Parse
+      cdj3000-ended
       cdj3000-no-track
       cdj3000-sync-off-air
+      duo-cued
+      duo-empty
       nxs2-paused
       nxs2-playing-master
+      omnisduo-emulated-empty
       short

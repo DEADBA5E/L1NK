@@ -59,7 +59,17 @@ type Announcer struct {
 	link      *controlLink
 	mu        sync.Mutex
 	players   map[netip.Addr]bool
+	seen      Discovery
 	statuses  map[byte]string
+}
+
+func (a *Announcer) device(packet []byte, from netip.Addr) {
+	if a.Observer == nil {
+		return
+	}
+	if d, ok := a.seen.Observe(packet, from); ok {
+		a.Observer.Device(d)
+	}
 }
 
 func (a *Announcer) observe(packet []byte) {
@@ -321,6 +331,9 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 				continue
 			}
 			if dev.Address != a.Addr {
+				if a.Observer != nil {
+					a.Observer.Device(dev)
+				}
 				if err := a.greet(media, dev); err != nil {
 					errs <- err
 					return
