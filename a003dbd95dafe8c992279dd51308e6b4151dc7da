@@ -1,0 +1,24 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "f6e97d90ef875338ab6d0ff9b8ff33da5dd7e96a",
+  "cost_usd": 0.9115340999999999,
+  "findings": [
+    {
+      "file": "nowplaying/watch.go",
+      "line": 90,
+      "message": "With -upstream auto, followers are keyed by the address Browse first reported, and `following` never forgets an entry. I believe zeroconf v1.0.0 reports each service instance only once per browse (I couldn't open the module source to confirm). If so, a Duo that reboots and gets a new DHCP address is never followed again, while the old follower keeps retrying the dead address every 2 s. That contradicts the release note that a rebooted Duo is picked up again.",
+      "severity": "advice"
+    },
+    {
+      "file": "a8cfe7c",
+      "line": 0,
+      "message": "This message repeats f64cae9's 'a track missing from an unchanged export.pdb' note as 'A test also pins…'. That narrates a test rather than a change users see, so drop that sentence or fold the fix into one commit.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The series adds a passive link watcher (nowplaying Store, Resolver, HTTP/SSE feed, mDNS, Follower) and `l1nk watch` / `l1nk -watch`, plus extended status and beat parsing. I found no blocking bugs. The main gap is how `-upstream auto` handles a peer that comes back at a different address.",
+  "tree": "a003dbd95dafe8c992279dd51308e6b4151dc7da",
+  "version": 1
+}
