@@ -1,0 +1,24 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "a8cfe7c000d2f14d13587f49eca31d56ede9f19d",
+  "cost_usd": 0.6667356,
+  "findings": [
+    {
+      "file": "nowplaying/watch.go",
+      "line": 77,
+      "message": "`srv.Shutdown` does not cancel the contexts of requests already being served. The `/api/events` handler only returns when `r.Context()` is done, so with any subscriber connected (a browser or another watcher's Follower), Shutdown always runs out its 1 s timeout and Run returns `context deadline exceeded`. Pressing Ctrl-C then makes `l1nk watch` exit 1. Because main.go now prefers the watcher's error, `l1nk -watch` also prints it and exits 1. Fix: set `srv.BaseContext` to the Run ctx, or ignore or `srv.Close()` after the timeout.",
+      "severity": "blocking"
+    },
+    {
+      "file": "cmd/l1nk/main.go",
+      "line": 139,
+      "message": "The new error preference in main has no test, including the clean-shutdown case where the watcher's error replaces nil or `context.Canceled`. That gap is why the Shutdown timeout above surfaces as a failing exit.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "This range adds the passive link monitor, the nowplaying store, resolver, HTTP/SSE feed and mDNS, plus `l1nk watch` and `l1nk -watch`. The last commit makes l1nk report the watcher's own error. It is mostly sound, but shutting down while any SSE client is connected makes the watcher return an error, which l1nk now prints, exiting with status 1.",
+  "tree": "2a4a80abaeda02d983463ef65113010d39273ef2",
+  "version": 1
+}
