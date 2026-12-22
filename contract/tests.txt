@@ -301,6 +301,7 @@ github.com/DEADBA5E/L1NK/nowplaying_test
   TestServer
     API
       art
+      art-not-forwarded-twice
       decks
       events
       upstream-art
@@ -308,6 +309,7 @@ github.com/DEADBA5E/L1NK/nowplaying_test
       merges-upstream-decks
       reconnects-when-silent
       skips-own-echo
+      takes-only-upstream-own-decks
   TestStore
     Beats
     Events

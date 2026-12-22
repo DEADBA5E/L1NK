@@ -51,6 +51,7 @@ func TestServer(t *testing.T) {
 			{name: "events", test: testEvents},
 			{name: "art", test: testServeArt},
 			{name: "upstream-art", test: testUpstreamArt},
+			{name: "art-not-forwarded-twice", test: testArtLoop},
 		} {
 			t.Run(tc.name, func(t *testing.T) { tc.test(t) })
 		}
@@ -62,6 +63,7 @@ func TestServer(t *testing.T) {
 		}{
 			{name: "merges-upstream-decks", test: testFollow},
 			{name: "skips-own-echo", test: testEcho},
+			{name: "takes-only-upstream-own-decks", test: testRelayed},
 			{name: "reconnects-when-silent", test: testSilent},
 		} {
 			t.Run(tc.name, func(t *testing.T) { tc.test(t) })
@@ -215,4 +217,47 @@ func testSilent(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
+}
+
+func testArtLoop(t *testing.T) {
+	hits := 0
+	loop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if r.Header.Get("X-L1NK-Forwarded") == "" {
+			t.Errorf("upstream art request not marked as forwarded")
+		}
+		http.NotFound(w, r)
+	}))
+	defer loop.Close()
+	_, _, srv := feed(t, "mac", loop.URL)
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/art/abc", nil)
+	req.Header.Set("X-L1NK-Forwarded", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp, _ := get(t, srv.URL+"/art/abc"); resp.StatusCode != http.StatusNotFound || hits != 1 {
+		t.Fatalf("status %d after %d upstream hits", resp.StatusCode, hits)
+	}
+}
+
+func testRelayed(t *testing.T) {
+	b, _, up := feed(t, "b")
+	b.Merge("a", []nowplaying.Deck{{Origin: "a", Player: 1, Playing: true}})
+	b.Status(playing(2, 6))
+	c := &nowplaying.Store{Name: "c"}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- (&nowplaying.Follower{Store: c, Upstream: up.URL}).Run(ctx) }()
+	eventually(t, func() bool { return len(c.Snapshot().Decks) > 0 })
+	b.Status(playing(3, 7))
+	eventually(t, func() bool { return len(c.Snapshot().Decks) == 2 })
+	for _, d := range c.Snapshot().Decks {
+		if d.Origin != "b" || d.Player == 1 {
+			t.Fatalf("relayed deck %+v", d)
+		}
+	}
+	cancel()
+	<-done
 }

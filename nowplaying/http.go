@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ const (
 	DefaultPort    = 8791
 	Heartbeat      = 5 * time.Second
 	Silence        = 3 * Heartbeat
+	forwarded      = "X-L1NK-Forwarded"
 	maxArt         = 16 << 20
 	reconnectAfter = 2 * time.Second
 )
@@ -91,7 +93,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 func (s *Server) art(w http.ResponseWriter, r *http.Request) {
 	hash := r.PathValue("hash")
 	img, ok := s.Art.Get(hash)
-	if !ok && s.Upstreams != nil {
+	if !ok && s.Upstreams != nil && r.Header.Get(forwarded) == "" {
 		img, ok = s.fetch(r.Context(), hash)
 	}
 	if !ok {
@@ -118,6 +120,7 @@ func (s *Server) fetch(ctx context.Context, hash string) (Image, bool) {
 		if err != nil {
 			continue
 		}
+		req.Header.Set(forwarded, "1")
 		resp, err := s.client().Do(req)
 		if err != nil {
 			continue
@@ -149,6 +152,7 @@ type Follower struct {
 	Store    *Store
 	Trace    func(string)
 	Upstream string
+	name     string
 }
 
 func (f *Follower) Run(ctx context.Context) error {
@@ -236,12 +240,18 @@ func (f *Follower) handle(typ string, data []byte) {
 	case EventSnapshot:
 		var snap Snapshot
 		if json.Unmarshal(data, &snap) == nil {
-			f.Store.Merge(f.Upstream, snap.Decks)
+			f.name = snap.Name
+			f.Store.Merge(f.Upstream, slices.DeleteFunc(snap.Decks, func(d Deck) bool { return d.Origin != f.name }))
 		}
 	case EventDeck:
 		var e Event
-		if json.Unmarshal(data, &e) == nil && e.Deck != nil {
+		if json.Unmarshal(data, &e) != nil || e.Deck == nil {
+			return
+		}
+		if e.Deck.Origin == f.name {
 			f.Store.MergeDeck(f.Upstream, *e.Deck)
+		} else {
+			f.Store.Drop(f.Upstream, e.Player)
 		}
 	case EventGone:
 		var e Event
