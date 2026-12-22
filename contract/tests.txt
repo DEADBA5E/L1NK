@@ -272,6 +272,21 @@ github.com/DEADBA5E/L1NK/nfs
       remove
       setattr
       write
+github.com/DEADBA5E/L1NK/nowplaying_test
+  TestStore
+    Beats
+    Events
+    Focus
+      flag-needs-play
+      latest-start
+      master-wins
+      mixer
+      no-track
+      none
+      on-air-flag
+      only-playing
+    Merge
+    Resolve
 github.com/DEADBA5E/L1NK/oracle_test
   TestDiff
     Records
