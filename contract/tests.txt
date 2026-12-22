@@ -279,8 +279,9 @@ github.com/DEADBA5E/L1NK/nowplaying
       new-peers
       same-address
     Host
-      mac-suffix
-      no-mac
+      name-and-mac
+      no-hostname
+      nothing
       other-port
     Instance
       mac-suffix

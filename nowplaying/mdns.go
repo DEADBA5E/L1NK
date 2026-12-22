@@ -33,7 +33,7 @@ func TXT(name, version string) []string {
 
 func Advertise(name, version string, port int, ifaces []net.Interface) (func(), error) {
 	instance := Instance(name, port, ifaces)
-	s, err := zeroconf.RegisterProxy(instance, Service, Domain, port, Host(port, ifaces), addrs(ifaces), TXT(name, version), ifaces)
+	s, err := zeroconf.RegisterProxy(instance, Service, Domain, port, Host(name, port, ifaces), addrs(ifaces), TXT(name, version), ifaces)
 	if err != nil {
 		return nil, errors.Wrap(err, "nowplaying: advertise")
 	}
@@ -50,15 +50,18 @@ func Instance(name string, port int, ifaces []net.Interface) string {
 	return name
 }
 
-func Host(port int, ifaces []net.Interface) string {
-	host := "l1nk"
+func Host(name string, port int, ifaces []net.Interface) string {
+	host, _, _ := strings.Cut(name, ".")
+	parts := []string{}
+	for _, p := range []string{host, hardware(ifaces)} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
 	if port != DefaultPort {
-		host += "-" + strconv.Itoa(port)
+		parts = append(parts, strconv.Itoa(port))
 	}
-	if id := hardware(ifaces); id != "" {
-		host += "-" + id
-	}
-	return host
+	return strings.Join(append(parts, "l1nk"), "-")
 }
 
 func hardware(ifaces []net.Interface) string {
