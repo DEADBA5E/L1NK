@@ -1,6 +1,7 @@
 package nowplaying
 
 import (
+	"cmp"
 	"context"
 	"net"
 	"net/http"
@@ -30,7 +31,8 @@ type Watcher struct {
 	Store     *Store
 	Trace     func(string)
 	Version   string
-	following map[string]follower
+	following map[string]bool
+	giveUp    time.Duration
 	mu        sync.Mutex
 }
 
@@ -87,7 +89,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 	ifaces := w.ifaces()
 	for _, up := range w.Follow {
 		if up != Auto {
-			w.follow(ctx, up, up)
+			w.follow(ctx, up, 0)
 		}
 	}
 	if slices.Contains(w.Follow, Auto) {
@@ -123,17 +125,12 @@ func (w *Watcher) ifaces() []net.Interface {
 	return []net.Interface{*iface}
 }
 
-type follower struct {
-	addr   string
-	cancel context.CancelFunc
-}
-
 func (w *Watcher) browse(ctx context.Context, ifaces []net.Interface) {
 	for ctx.Err() == nil {
 		round, cancel := context.WithTimeout(ctx, BrowseEvery)
 		err := Browse(round, ifaces, func(p Peer) {
 			if p.Role == Role && p.Name != w.Store.Name {
-				w.follow(ctx, p.Name, p.Addr)
+				w.follow(ctx, p.Addr, cmp.Or(w.giveUp, BrowseEvery))
 			}
 		})
 		<-round.Done()
@@ -144,31 +141,30 @@ func (w *Watcher) browse(ctx context.Context, ifaces []net.Interface) {
 	}
 }
 
-func (w *Watcher) follow(ctx context.Context, key, addr string) {
+func (w *Watcher) follow(ctx context.Context, addr string, giveUp time.Duration) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.following == nil {
-		w.following = map[string]follower{}
+		w.following = map[string]bool{}
 	}
-	old, ok := w.following[key]
-	if ok && old.addr == addr {
+	if w.following[addr] {
 		return
 	}
-	if ok {
-		old.cancel()
-		w.trace("upstream " + key + " moved from " + old.addr + " to " + addr)
-	}
-	fctx, cancel := context.WithCancel(ctx)
-	w.following[key] = follower{addr: addr, cancel: cancel}
-	go func() { _ = (&Follower{Store: w.Store, Trace: w.Trace, Upstream: addr}).Run(fctx) }()
+	w.following[addr] = true
+	go func() {
+		_ = (&Follower{GiveUp: giveUp, Store: w.Store, Trace: w.Trace, Upstream: addr}).Run(ctx)
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		delete(w.following, addr)
+	}()
 }
 
 func (w *Watcher) upstreams() []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	out := make([]string, 0, len(w.following))
-	for _, f := range w.following {
-		out = append(out, f.addr)
+	for addr := range w.following {
+		out = append(out, addr)
 	}
 	slices.Sort(out)
 	return out

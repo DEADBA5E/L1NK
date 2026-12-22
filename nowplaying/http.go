@@ -147,15 +147,18 @@ func BaseURL(upstream string) string {
 
 type Follower struct {
 	Client   *http.Client
+	GiveUp   time.Duration
 	Retry    time.Duration
 	Silence  time.Duration
 	Store    *Store
 	Trace    func(string)
 	Upstream string
+	heard    time.Time
 	name     string
 }
 
 func (f *Follower) Run(ctx context.Context) error {
+	f.heard = time.Now()
 	for ctx.Err() == nil {
 		err := f.stream(ctx)
 		f.Store.Merge(f.Upstream, nil)
@@ -164,6 +167,12 @@ func (f *Follower) Run(ctx context.Context) error {
 		}
 		if err != nil && f.Trace != nil {
 			f.Trace("upstream " + f.Upstream + ": " + err.Error())
+		}
+		if f.GiveUp > 0 && time.Since(f.heard) >= f.GiveUp {
+			if f.Trace != nil {
+				f.Trace("gave up on upstream " + f.Upstream)
+			}
+			return nil
 		}
 		select {
 		case <-ctx.Done():
@@ -199,7 +208,10 @@ func (f *Follower) stream(ctx context.Context) error {
 	if f.Trace != nil {
 		f.Trace("following " + f.Upstream)
 	}
-	err = f.read(resp.Body, func() { idle.Reset(silence) })
+	err = f.read(resp.Body, func() {
+		f.heard = time.Now()
+		idle.Reset(silence)
+	})
 	if !idle.Stop() && ctx.Err() != nil {
 		return errors.Newf("nowplaying: upstream %s went silent", f.Upstream)
 	}

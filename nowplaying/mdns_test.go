@@ -5,6 +5,7 @@ import (
 	"net"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/grandcat/zeroconf"
 )
@@ -13,21 +14,28 @@ func TestMDNS(t *testing.T) {
 	t.Run("Follow", func(t *testing.T) {
 		for _, tc := range []struct {
 			name  string
-			peers [][2]string
+			peers []string
 			want  []string
 		}{
-			{name: "new-peers", peers: [][2]string{{"duo", "127.0.0.1:1"}, {"mac", "127.0.0.1:2"}}, want: []string{"127.0.0.1:1", "127.0.0.1:2"}},
-			{name: "same-address", peers: [][2]string{{"duo", "127.0.0.1:1"}, {"duo", "127.0.0.1:1"}}, want: []string{"127.0.0.1:1"}},
-			{name: "moved", peers: [][2]string{{"duo", "127.0.0.1:1"}, {"duo", "127.0.0.1:3"}}, want: []string{"127.0.0.1:3"}},
+			{name: "new-peers", peers: []string{"127.0.0.1:1", "127.0.0.1:2"}, want: []string{"127.0.0.1:1", "127.0.0.1:2"}},
+			{name: "same-address", peers: []string{"127.0.0.1:1", "127.0.0.1:1"}, want: []string{"127.0.0.1:1"}},
+			{name: "gone-peer-dropped", peers: []string{"127.0.0.1:1"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
-				w := &Watcher{Store: &Store{Name: "self"}}
-				for _, p := range tc.peers {
-					w.follow(ctx, p[0], p[1])
+				w := &Watcher{Store: &Store{Name: "self"}, giveUp: time.Hour}
+				if tc.want == nil {
+					w.giveUp = time.Nanosecond
 				}
-				if got := w.upstreams(); !slices.Equal(got, tc.want) {
+				for _, p := range tc.peers {
+					w.follow(ctx, p, w.giveUp)
+				}
+				deadline := time.Now().Add(time.Second)
+				for !slices.Equal(w.upstreams(), tc.want) && time.Now().Before(deadline) {
+					time.Sleep(time.Millisecond)
+				}
+				if got := w.upstreams(); !slices.Equal(got, tc.want) && (len(got) != 0 || len(tc.want) != 0) {
 					t.Fatalf("upstreams %v, want %v", got, tc.want)
 				}
 			})

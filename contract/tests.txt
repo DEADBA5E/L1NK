@@ -275,7 +275,7 @@ github.com/DEADBA5E/L1NK/nfs
 github.com/DEADBA5E/L1NK/nowplaying
   TestMDNS
     Follow
-      moved
+      gone-peer-dropped
       new-peers
       same-address
     Peer
