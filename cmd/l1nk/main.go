@@ -94,7 +94,7 @@ func main() {
 	cfg.Number = byte(*number)
 	cfg.Trace = func(event string) {
 		if *verbose || !strings.HasPrefix(event, "db ") {
-			fmt.Fprintln(os.Stderr, "l1nk:", event)
+			logEvent(event)
 		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

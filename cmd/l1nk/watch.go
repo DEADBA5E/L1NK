@@ -72,7 +72,7 @@ Flags:
 		fs.PrintDefaults()
 	}
 	_ = fs.Parse(args)
-	trace := func(event string) { fmt.Fprintln(os.Stderr, "l1nk:", event) }
+	trace := logEvent
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var ifaces []net.Interface
@@ -99,4 +99,8 @@ Flags:
 		fmt.Fprintln(os.Stderr, "l1nk:", err)
 		os.Exit(1)
 	}
+}
+
+func logEvent(event string) {
+	fmt.Fprintln(os.Stderr, time.Now().Format("15:04:05.000"), "l1nk:", event)
 }

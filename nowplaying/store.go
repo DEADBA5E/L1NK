@@ -19,6 +19,7 @@ const (
 	EventFocus    = "focus"
 	EventGone     = "gone"
 	EventSnapshot = "snapshot"
+	FlagSource    = "flag"
 	Inferred      = "inferred"
 	MixerSource   = "mixer"
 	RetryAfter    = 15 * time.Second
@@ -175,6 +176,9 @@ func (s *Store) Device(dev l1nk.Device) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.init()
+	if old, ok := s.addrs[dev.Number]; !ok || old != dev.Address {
+		maps.DeleteFunc(s.failed, func(k Key, _ time.Time) bool { return k.Source == dev.Number })
+	}
 	s.addrs[dev.Number], s.models[dev.Number] = dev.Address, dev.Model
 	if d, ok := s.decks[dev.Number]; ok {
 		d.Address = dev.Address.String()
@@ -304,6 +308,9 @@ func (s *Store) infer() {
 			}
 		}
 		d.OnAir, d.OnAirSource = d.Playing && (d.OnAirFlag || !flagged || !d.status), Inferred
+		if flagged && d.status {
+			d.OnAirSource = FlagSource
+		}
 		d.Audible = 0
 		if d.OnAir {
 			d.Audible = 1
@@ -385,8 +392,15 @@ func (s *Store) resolve() {
 	now := s.now()
 	for _, d := range s.decks {
 		k := d.key()
+		if k.Track == 0 || d.Track != nil || s.pending[k] || now.Sub(s.failed[k]) < RetryAfter {
+			continue
+		}
 		addr, ok := s.addrs[k.Source]
-		if k.Track == 0 || d.Track != nil || s.pending[k] || !ok || now.Sub(s.failed[k]) < RetryAfter {
+		if !ok {
+			s.failed[k] = now
+			if s.Trace != nil {
+				s.Trace("nowplaying: " + k.String() + ": no address for player " + strconv.Itoa(int(k.Source)))
+			}
 			continue
 		}
 		s.pending[k] = true

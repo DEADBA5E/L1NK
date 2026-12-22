@@ -1,6 +1,7 @@
 package nowplaying_test
 
 import (
+	"cmp"
 	"context"
 	"net/netip"
 	"sync"
@@ -64,21 +65,22 @@ func (m mixer) Audible(player byte) (float64, bool) {
 func TestStore(t *testing.T) {
 	t.Run("Focus", func(t *testing.T) {
 		for _, tc := range []struct {
-			beats  []byte
-			mixer  nowplaying.Mixer
-			name   string
-			onAir  []byte
-			source string
-			steps  []l1nk.PlayerStatus
-			want   byte
+			beats   []byte
+			mixer   nowplaying.Mixer
+			name    string
+			onAir   []byte
+			source  string
+			sources map[byte]string
+			steps   []l1nk.PlayerStatus
+			want    byte
 		}{
 			{name: "none", source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "paused"), playing(2, 6, "paused")}},
 			{name: "only-playing", onAir: []byte{2}, source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "paused"), playing(2, 6)}, want: 2},
 			{name: "latest-start", onAir: []byte{1, 2}, source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5), playing(2, 6)}, want: 2},
 			{name: "master-wins", onAir: []byte{1, 2}, source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "master"), playing(2, 6)}, want: 1},
-			{name: "on-air-flag", onAir: []byte{2}, source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "master"), playing(2, 6, "on-air")}, want: 2},
-			{name: "flag-needs-play", source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "on-air", "paused"), playing(2, 6)}},
-			{beats: []byte{2}, name: "beats-only", onAir: []byte{2}, source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "on-air", "paused")}, want: 2},
+			{name: "on-air-flag", onAir: []byte{2}, source: nowplaying.FlagSource, steps: []l1nk.PlayerStatus{playing(1, 5, "master"), playing(2, 6, "on-air")}, want: 2},
+			{name: "flag-needs-play", source: nowplaying.FlagSource, steps: []l1nk.PlayerStatus{playing(1, 5, "on-air", "paused"), playing(2, 6)}},
+			{beats: []byte{2}, name: "beats-only", onAir: []byte{2}, source: nowplaying.FlagSource, sources: map[byte]string{2: nowplaying.Inferred}, steps: []l1nk.PlayerStatus{playing(1, 5, "on-air", "paused")}, want: 2},
 			{name: "no-track", source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 0)}},
 			{mixer: mixer{1: 0.25, 2: 0.75}, name: "mixer", onAir: []byte{1, 2}, source: nowplaying.MixerSource, steps: []l1nk.PlayerStatus{playing(1, 5, "master"), playing(2, 6, "paused")}, want: 2},
 		} {
@@ -98,7 +100,7 @@ func TestStore(t *testing.T) {
 				}
 				var onAir []byte
 				for _, d := range snap.Decks {
-					if d.OnAirSource != tc.source {
+					if want := cmp.Or(tc.sources[d.Player], tc.source); d.OnAirSource != want {
 						t.Fatalf("deck %d source %q", d.Player, d.OnAirSource)
 					}
 					if d.OnAir {

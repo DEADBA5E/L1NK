@@ -246,6 +246,9 @@ func Serve(ctx context.Context, cfg Config) error {
 		Playlists: playlists, Rekordbox: cfg.Mode.rekordbox(), Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
 		link: peers,
 	}
+	if cfg.Observer != nil {
+		cfg.Observer.Device(Device{Address: link.Addr, Kind: Computer, MAC: link.MAC, Model: "L1NK", Number: cfg.Number})
+	}
 	if announcer.Encrypted {
 		fs.Cipher = func(from netip.AddrPort, request []byte) ([]byte, func([]byte) []byte, bool) {
 			plain, seal, _, ok := announcer.link.open(from.Addr().Unmap().String(), request)
