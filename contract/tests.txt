@@ -323,6 +323,9 @@ github.com/DEADBA5E/L1NK/nowplaying_test
       only-playing
     Merge
     Resolve
+  TestWatcher
+    Run
+      stops-cleanly-with-subscribers
 github.com/DEADBA5E/L1NK/oracle_test
   TestDiff
     Records

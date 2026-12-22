@@ -52,7 +52,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 		return errors.Wrap(err, "nowplaying: listen")
 	}
 	api := &Server{Art: w.Art, Store: w.Store, Upstreams: w.upstreams}
-	srv := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	errs := make(chan error, 4)
 	go func() { errs <- w.Store.Run(ctx) }()
 	go func() {
@@ -74,7 +74,10 @@ func (w *Watcher) Run(ctx context.Context) error {
 		<-ctx.Done()
 		shutdown, done := context.WithTimeout(context.Background(), time.Second)
 		defer done()
-		errs <- srv.Shutdown(shutdown)
+		if err := srv.Shutdown(shutdown); err != nil {
+			_ = srv.Close()
+		}
+		errs <- nil
 	}()
 	port := ln.Addr().(*net.TCPAddr).Port
 	w.trace("watching the link; feed on http://" + ln.Addr().String() + APIPath + "/decks")
