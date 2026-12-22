@@ -220,6 +220,7 @@ github.com/DEADBA5E/L1NK/nfs
     ReadFile
       direct
       proxied
+    SmallReadsOnly
     Stat
       directory
       file

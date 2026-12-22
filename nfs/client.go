@@ -27,22 +27,24 @@ const (
 	readDirCount  = 4096
 	readsInFlight = 8
 	retries       = 5
-	retryAfter    = 250 * time.Millisecond
 )
 
+var retryAfter = 250 * time.Millisecond
+
 type Client struct {
-	conn      *net.UDPConn
-	done      chan struct{}
-	entries   map[string]entry
-	mountPort uint16
-	mu        sync.Mutex
-	nfsPort   uint16
-	pending   map[uint32]chan []byte
-	readSize  atomic.Uint32
-	root      entry
-	server    netip.AddrPort
-	utf16     bool
-	xid       uint32
+	conn       *net.UDPConn
+	done       chan struct{}
+	entries    map[string]entry
+	largeReads atomic.Bool
+	mountPort  uint16
+	mu         sync.Mutex
+	nfsPort    uint16
+	pending    map[uint32]chan []byte
+	readSize   atomic.Uint32
+	root       entry
+	server     netip.AddrPort
+	utf16      bool
+	xid        uint32
 }
 
 type entry struct {
@@ -118,6 +120,10 @@ func (c *Client) receive() {
 }
 
 func (c *Client) call(port uint16, prog program, proc uint32, args func(*encoder)) (*decoder, error) {
+	return c.callTries(retries, port, prog, proc, args)
+}
+
+func (c *Client) callTries(tries int, port uint16, prog program, proc uint32, args func(*encoder)) (*decoder, error) {
 	ch := make(chan []byte, 1)
 	c.mu.Lock()
 	c.xid++
@@ -139,7 +145,7 @@ func (c *Client) call(port uint16, prog program, proc uint32, args func(*encoder
 	req.uint32(authNull, 0)
 	args(&req)
 	to := netip.AddrPortFrom(c.server.Addr(), port)
-	for try := range retries {
+	for try := range tries {
 		if _, err := c.conn.WriteToUDPAddrPort(req.b, to); err != nil {
 			return nil, errors.Wrapf(err, "nfs: call %v", to)
 		}
@@ -233,7 +239,11 @@ func (c *Client) name(s string) []byte {
 }
 
 func (c *Client) nfs(proc uint32, args func(*encoder)) (*decoder, error) {
-	res, err := c.call(c.nfsPort, nfsProgram, proc, args)
+	return c.nfsTries(retries, proc, args)
+}
+
+func (c *Client) nfsTries(tries int, proc uint32, args func(*encoder)) (*decoder, error) {
+	res, err := c.callTries(tries, c.nfsPort, nfsProgram, proc, args)
 	if err != nil {
 		return nil, err
 	}
@@ -307,8 +317,8 @@ func (c *Client) lookup(name string) (entry, error) {
 	return e, nil
 }
 
-func (c *Client) read(h handle, offset uint32, p []byte) (int, error) {
-	res, err := c.nfs(nfsRead, func(e *encoder) {
+func (c *Client) read(h handle, offset uint32, p []byte, tries int) (int, error) {
+	res, err := c.nfsTries(tries, nfsRead, func(e *encoder) {
 		e.b = append(e.b, h[:]...)
 		e.uint32(offset, uint32(len(p)), 0)
 	})
@@ -326,11 +336,18 @@ func (c *Client) read(h handle, offset uint32, p []byte) (int, error) {
 func (c *Client) readFull(e entry, offset int64, p []byte) error {
 	for len(p) > 0 {
 		want := min(len(p), int(c.readSize.Load()))
-		n, err := c.read(e.handle, uint32(offset), p[:want])
+		tries := retries
+		if want > maxData && !c.largeReads.Load() {
+			tries = 1
+		}
+		n, err := c.read(e.handle, uint32(offset), p[:want], tries)
 		var status statusError
 		if err != nil && want > maxData && !errors.As(err, &status) {
 			c.readSize.Store(maxData)
 			continue
+		}
+		if err == nil && want > maxData {
+			c.largeReads.Store(true)
 		}
 		if err != nil {
 			return err
