@@ -272,6 +272,12 @@ github.com/DEADBA5E/L1NK/nfs
       remove
       setattr
       write
+github.com/DEADBA5E/L1NK/nowplaying
+  TestMDNS
+    Peer
+      ipv4
+      ipv6
+      no-address
 github.com/DEADBA5E/L1NK/nowplaying_test
   TestArt
     Store
