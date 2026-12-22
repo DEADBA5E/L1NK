@@ -1,0 +1,18 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "7f8fe735318e46495b81cff14d64fcbbb9859c85",
+  "cost_usd": 0.8190401,
+  "findings": [
+    {
+      "file": "nowplaying/store.go",
+      "line": 317,
+      "message": "`flagged` is true for the whole link as soon as any deck reports the on-air bit. An OMNIS-DUO reports it even with nothing loaded. On a mixed link (for example a Duo plus a CDJ-3000 with no DJM, which never sets the bit), a playing CDJ is then marked off air and can never become the focus. Consider deciding per deck (or per model/mixer) whether the flag is meaningful, and add a mixed-rig case to the Focus tests.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "This adds the passive link monitor, extended status and beat parsing, and the nowplaying package: deck store, track resolver, HTTP/SSE feed, upstream followers and mDNS. It is wired into `l1nk watch` and `l1nk -watch`. The change looks sound and well tested; the one concern is how on-air is inferred on a link that mixes player types.",
+  "tree": "42646e4e5517658d7421874575bf7c14898ab4bc",
+  "version": 1
+}
