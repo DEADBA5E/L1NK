@@ -273,6 +273,22 @@ github.com/DEADBA5E/L1NK/nfs
       setattr
       write
 github.com/DEADBA5E/L1NK/nowplaying_test
+  TestArt
+    Store
+      decodes-jpeg-and-png-only
+      evicts-least-recent
+  TestResolver
+    DBServer
+      blob
+      tag
+    Export
+      base
+      medium
+      missing
+      no-art
+      tag
+      untagged
+    NFS
   TestStore
     Beats
     Events

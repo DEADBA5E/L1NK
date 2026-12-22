@@ -14,6 +14,7 @@ require (
 	github.com/hashicorp/go-hclog v1.6.3
 	github.com/hashicorp/go-plugin v1.8.0
 	github.com/mewkiz/flac v1.0.14
+	github.com/tommyo123/mtag v1.0.2
 	golang.org/x/sys v0.51.0
 	golang.org/x/tools v0.53.0
 	google.golang.org/grpc v1.85.0
