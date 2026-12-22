@@ -143,7 +143,7 @@ func TestAnnouncer(t *testing.T) {
 				b[0x21], b[0x28], b[0x29], b[0x2a], b[0x7b] = 1, 0x29, 4, 1, 3
 				binary.BigEndian.PutUint32(b[0x2c:], 0xec700d)
 				return b
-			}, want: l1nk.PlayerStatus{Play: 3, Player: 1, Slot: 4, Source: 0x29, Track: 0xec700d}, wantOK: true},
+			}, want: l1nk.PlayerStatus{Extended: true, Pitch: -100, Play: 3, Player: 1, Slot: 4, Source: 0x29, Track: 0xec700d, TrackType: 1}, wantOK: true},
 			{name: "short", packet: func() []byte { return query(0x0a, 48) }},
 			{name: "other-type", packet: func() []byte { return append(query(0x29, 292), make([]byte, 256)...) }},
 		} {

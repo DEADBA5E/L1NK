@@ -349,3 +349,17 @@ github.com/DEADBA5E/L1NK_test
     Discovery
       3.22
       3.30
+  TestMonitor
+    Observe
+    Serve
+  TestStatus
+    Beat
+      nxs2
+      short
+      status
+    Parse
+      cdj3000-no-track
+      cdj3000-sync-off-air
+      nxs2-paused
+      nxs2-playing-master
+      short

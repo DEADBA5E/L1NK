@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 )
@@ -101,28 +100,34 @@ func (d *Discovery) Read(conn *net.UDPConn) (Device, error) {
 		if err != nil {
 			return Device{}, err
 		}
-		if n != 54 || string(packet[:10]) != "Qspt1WmJOL" || packet[10] != 6 {
-			continue
+		if device, ok := d.Observe(packet[:n], source.Addr()); ok {
+			return device, nil
 		}
-		device := Device{
-			Address:  source.Addr().Unmap(),
-			Kind:     kindOf(packet[52], packet[36]),
-			LastSeen: d.now(),
-			MAC:      [6]byte(packet[38:44]),
-			Model:    strings.TrimSpace(string(bytes.TrimRight(packet[12:32], "\x00"))),
-			Number:   packet[36],
-		}
-		d.mu.Lock()
-		if d.devices == nil {
-			d.devices = make(map[[6]byte]Device)
-		}
-		if device.Kind == Player {
-			maps.DeleteFunc(d.devices, func(mac [6]byte, other Device) bool {
-				return other.Kind == Player && other.Number == device.Number && mac != device.MAC
-			})
-		}
-		d.devices[device.MAC] = device
-		d.mu.Unlock()
-		return device, nil
 	}
+}
+
+func (d *Discovery) Observe(packet []byte, from netip.Addr) (Device, bool) {
+	if len(packet) != 54 || string(packet[:10]) != packetMagic || packet[10] != 6 {
+		return Device{}, false
+	}
+	device := Device{
+		Address:  from.Unmap(),
+		Kind:     kindOf(packet[52], packet[36]),
+		LastSeen: d.now(),
+		MAC:      [6]byte(packet[38:44]),
+		Model:    name(packet[12:32]),
+		Number:   packet[36],
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.devices == nil {
+		d.devices = make(map[[6]byte]Device)
+	}
+	if device.Kind == Player {
+		maps.DeleteFunc(d.devices, func(mac [6]byte, other Device) bool {
+			return other.Kind == Player && other.Number == device.Number && mac != device.MAC
+		})
+	}
+	d.devices[device.MAC] = device
+	return device, true
 }

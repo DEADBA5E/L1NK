@@ -3,7 +3,6 @@ package l1nk
 import (
 	"context"
 	"encoding/binary"
-	"fmt"
 	"net"
 	"net/netip"
 	"sync"
@@ -50,6 +49,7 @@ type Announcer struct {
 	MAC       [6]byte
 	Name      string
 	Number    byte
+	Observer  Observer
 	Playlists int
 	Rekordbox bool
 	Trace     func(event string)
@@ -62,31 +62,15 @@ type Announcer struct {
 	statuses  map[byte]string
 }
 
-type PlayerStatus struct {
-	Play   byte
-	Player byte
-	Slot   byte
-	Source byte
-	Track  uint32
-}
-
-func ParseStatus(packet []byte) (PlayerStatus, bool) {
-	if len(packet) < 0x80 || string(packet[:10]) != packetMagic || packet[10] != typeStatusCDJ {
-		return PlayerStatus{}, false
-	}
-	return PlayerStatus{
-		Play: packet[0x7b], Player: packet[0x21], Slot: packet[0x29], Source: packet[0x28],
-		Track: binary.BigEndian.Uint32(packet[0x2c:]),
-	}, true
-}
-
-func (s PlayerStatus) String() string {
-	return fmt.Sprintf("player %d track %d from %d slot %d play %#x", s.Player, s.Track, s.Source, s.Slot, s.Play)
-}
-
 func (a *Announcer) observe(packet []byte) {
 	st, ok := ParseStatus(packet)
-	if !ok || a.Trace == nil {
+	if !ok {
+		return
+	}
+	if a.Observer != nil {
+		a.Observer.Status(st)
+	}
+	if a.Trace == nil {
 		return
 	}
 	event := st.String()
