@@ -135,6 +135,9 @@ func TestResolver(t *testing.T) {
 				var mounts int
 				art := &nowplaying.Art{}
 				r := &nowplaying.Resolver{Art: art, Mount: mountFS(fsys, &mounts), QueryPort: port}
+				if err := r.Warm(context.Background(), nowplaying.Media{Addr: loopback, Slot: nowplaying.SlotSD}); err != nil {
+					t.Fatal(err)
+				}
 				got, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: tc.track}, loopback)
 				if (err != nil) != tc.wantErr {
 					t.Fatalf("resolve: %v", err)
@@ -155,7 +158,7 @@ func TestResolver(t *testing.T) {
 					}
 				}
 				again, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: tc.track}, loopback)
-				if err != nil || again != got || mounts != 1 {
+				if err != nil || again != got || mounts != 2 {
 					t.Fatalf("cached %+v %v after %d mounts", again, err, mounts)
 				}
 			})
@@ -200,6 +203,34 @@ func TestResolver(t *testing.T) {
 			})
 		}
 	})
+	t.Run("Slow", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			test func(t *testing.T)
+		}{
+			{name: "dbserver-until-export-loads", test: func(t *testing.T) {
+				files := exportFS(t)
+				files[getIt] = &fstest.MapFile{Data: tagged(apic(3, cover))}
+				fsys := &slowFS{FS: files, release: make(chan struct{})}
+				var mounts int
+				r := &nowplaying.Resolver{Art: &nowplaying.Art{}, Mount: mountFS(fsys, &mounts), QueryPort: port}
+				got, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: 1}, loopback)
+				if err != nil || got.Via != "dbserver" || got.Title != "get it" || got.ArtFrom != "tag" {
+					t.Fatalf("track %+v %v", got, err)
+				}
+				close(fsys.release)
+				if err := r.Warm(context.Background(), nowplaying.Media{Addr: loopback, Slot: nowplaying.SlotSD}); err != nil {
+					t.Fatal(err)
+				}
+				got, err = r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: 2}, loopback)
+				if err != nil || got.Via != "export" || got.Title != "new key" || mounts != 2 {
+					t.Fatalf("track %+v after %d mounts", got, mounts)
+				}
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) { tc.test(t) })
+		}
+	})
 	t.Run("NFS", func(t *testing.T) {
 		fsys := exportFS(t)
 		fsys[getIt] = &fstest.MapFile{Data: tagged(apic(3, cover))}
@@ -221,11 +252,14 @@ func TestResolver(t *testing.T) {
 			return c, c, err
 		}}
 		t.Cleanup(func() { _ = r.Close() })
+		if err := r.Warm(context.Background(), nowplaying.Media{Addr: loopback, Slot: nowplaying.SlotUSB}); err != nil {
+			t.Fatal(err)
+		}
 		got, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotUSB, Source: 1, Track: 1}, loopback)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Title != "get it" || got.ArtFrom != "tag" || got.Art != nowplaying.Hash(cover) {
+		if got.Title != "get it" || got.Via != "export" || got.ArtFrom != "tag" || got.Art != nowplaying.Hash(cover) {
 			t.Fatalf("track %+v", got)
 		}
 	})
@@ -303,4 +337,16 @@ func testDecode(t *testing.T) {
 	if _, ok := nowplaying.Decode([]byte("GIF89a")); ok {
 		t.Fatal("decoded a gif")
 	}
+}
+
+type slowFS struct {
+	fs.FS
+	release chan struct{}
+}
+
+func (s *slowFS) Open(name string) (fs.File, error) {
+	if name == export.Database {
+		<-s.release
+	}
+	return s.FS.Open(name)
 }

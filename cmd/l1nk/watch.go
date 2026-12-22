@@ -28,7 +28,7 @@ func (w *watchFlags) register(fs *flag.FlagSet, prefix string) {
 	host, _ := os.Hostname()
 	fs.StringVar(&w.addr, prefix+"addr", ":"+strconv.Itoa(nowplaying.DefaultPort), "address the now-playing feed is served on: GET /api/decks, /api/events (SSE) and /art/{hash}")
 	fs.BoolVar(&w.advertise, prefix+"advertise", true, "advertise the feed over mDNS as "+nowplaying.Service)
-	fs.UintVar(&w.device, prefix+"device", nowplaying.DefaultDevice, "device number to pose as when asking a player's dbserver for track metadata")
+	fs.UintVar(&w.device, prefix+"device", 0, "device number to pose as when asking a dbserver for track metadata; 0 poses as the source player itself, which CDJ-3000s answer")
 	fs.Func(prefix+"upstream", "another watcher's feed to merge in, as host:port, or auto for every "+nowplaying.Service+" watcher found over mDNS; repeatable", func(v string) error {
 		w.follow = append(w.follow, v)
 		return nil

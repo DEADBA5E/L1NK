@@ -295,6 +295,8 @@ github.com/DEADBA5E/L1NK/nowplaying_test
       tag
       untagged
     NFS
+    Slow
+      dbserver-until-export-loads
   TestServer
     API
       art

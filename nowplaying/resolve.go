@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +23,6 @@ import (
 )
 
 const (
-	DefaultDevice  = 7
 	cachedTracks   = 1024
 	itemAlbum      = 0x02
 	itemArtist     = 0x07
@@ -55,7 +55,7 @@ type Resolver struct {
 	QueryPort int
 	Timeout   time.Duration
 	Trace     func(string)
-	exports   map[Media]*export.Source
+	exports   map[Media]*loading
 	mounts    map[Media]mount
 	mu        sync.Mutex
 	tracks    map[Key]Track
@@ -127,18 +127,25 @@ func (r *Resolver) Resolve(ctx context.Context, k Key, addr netip.Addr) (Track, 
 	defer cancel()
 	media := Media{Addr: addr, Slot: k.Slot}
 	var fsys fs.FS
-	var exportErr error
+	stale := false
+	exportErr := errors.Newf("nowplaying: slot %d has no export", k.Slot)
 	if k.Slot == SlotSD || k.Slot == SlotUSB {
-		fsys, exportErr = r.mounted(ctx, media)
-		if exportErr == nil {
-			t, exportErr = r.fromExport(media, fsys, k.Track)
+		if fsys, exportErr = r.mounted(ctx, media); exportErr == nil {
+			if src, ready := r.loaded(media).ready(); ready {
+				t, ok = find(src, k.Track)
+				stale = !ok
+			}
 		}
 	}
 	var blob []byte
 	if t.Via == "" {
 		var err error
-		if t, blob, err = r.fromDBServer(addr, k); err != nil {
-			return Track{}, errors.CombineErrors(err, exportErr)
+		if t, blob, err = r.fromDBServer(addr, k); err != nil && fsys != nil {
+			t, exportErr = r.export(media, stale).track(ctx, k.Track)
+			stale = false
+		}
+		if t.Via == "" {
+			return Track{}, errors.Wrapf(err, "export: %v; dbserver", exportErr)
 		}
 	}
 	r.artwork(ctx, media, fsys, &t, k, blob)
@@ -149,22 +156,124 @@ func (r *Resolver) Resolve(ctx context.Context, k Key, addr netip.Addr) (Track, 
 	r.tracks[k] = t
 	r.mu.Unlock()
 	r.trace("resolved " + k.String() + " via " + t.Via + ": " + t.Artist + " - " + t.Title + " art " + cmp.Or(t.ArtFrom, "none"))
+	if fsys != nil {
+		r.export(media, stale)
+	}
 	return t, nil
 }
 
-func (r *Resolver) Forget(addr netip.Addr) {
+func (r *Resolver) loaded(m Media) *loading {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for m, mt := range r.mounts {
-		if m.Addr == addr {
-			if mt.closer != nil {
-				_ = mt.closer.Close()
-			}
-			delete(r.mounts, m)
-			delete(r.exports, m)
+	return r.exports[m]
+}
+
+func (r *Resolver) Warm(ctx context.Context, m Media) error {
+	l := r.export(m, false)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-l.done:
+		return l.err
+	}
+}
+
+type loading struct {
+	done chan struct{}
+	err  error
+	src  *export.Source
+}
+
+func (l *loading) ready() (*export.Source, bool) {
+	if l == nil {
+		return nil, false
+	}
+	select {
+	case <-l.done:
+		return l.src, l.err == nil
+	default:
+		return nil, false
+	}
+}
+
+func (l *loading) track(ctx context.Context, id uint32) (Track, error) {
+	select {
+	case <-ctx.Done():
+		return Track{}, errors.Wrap(ctx.Err(), "nowplaying: export still loading")
+	case <-l.done:
+	}
+	if l.err != nil {
+		return Track{}, l.err
+	}
+	t, ok := find(l.src, id)
+	if !ok {
+		return Track{}, errors.Newf("nowplaying: track %d is not in the export", id)
+	}
+	return t, nil
+}
+
+func (r *Resolver) export(m Media, reload bool) *loading {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if l := r.exports[m]; l != nil {
+		if _, ready := l.ready(); !reload || !ready {
+			return l
 		}
 	}
-	clear(r.tracks)
+	if r.exports == nil {
+		r.exports = map[Media]*loading{}
+	}
+	l := &loading{done: make(chan struct{})}
+	r.exports[m] = l
+	go func() {
+		start := time.Now()
+		l.src, l.err = r.load(m)
+		close(l.done)
+		if l.err != nil {
+			r.mu.Lock()
+			if r.exports[m] == l {
+				delete(r.exports, m)
+			}
+			r.mu.Unlock()
+			return
+		}
+		tracks, _ := l.src.Tracks()
+		r.trace("read export.pdb of " + strconv.Itoa(len(tracks)) + " tracks from " + m.Addr.String() + " slot " + strconv.Itoa(int(m.Slot)) + " in " + time.Since(start).Round(time.Millisecond).String())
+	}()
+	return l
+}
+
+func (r *Resolver) load(m Media) (*export.Source, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	fsys, closer, err := r.mounter()(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	if closer != nil {
+		defer closer.Close()
+	}
+	return export.OpenFS(fsys, "/")
+}
+
+func (r *Resolver) mounter() Mounter {
+	if r.Mount == nil {
+		return NFSMount
+	}
+	return r.Mount
+}
+
+func find(src *export.Source, id uint32) (Track, bool) {
+	tracks, _ := src.Tracks()
+	i, ok := slices.BinarySearchFunc(tracks, id, func(t masterdb.Track, id uint32) int { return cmp.Compare(t.ID, id) })
+	if !ok {
+		return Track{}, false
+	}
+	t := tracks[i]
+	return Track{
+		Album: t.Album.Name, Artist: t.Artist.Name, BPM: float64(t.BPM) / 100, Duration: t.Length, File: t.FolderPath,
+		Genre: t.Genre.Name, Key: t.Key.Name, Title: t.Title, Via: "export", image: t.ImagePath,
+	}, true
 }
 
 func (r *Resolver) mounted(ctx context.Context, m Media) (fs.FS, error) {
@@ -174,11 +283,7 @@ func (r *Resolver) mounted(ctx context.Context, m Media) (fs.FS, error) {
 	if ok {
 		return mt.fsys, nil
 	}
-	mounter := r.Mount
-	if mounter == nil {
-		mounter = NFSMount
-	}
-	fsys, closer, err := mounter(ctx, m)
+	fsys, closer, err := r.mounter()(ctx, m)
 	if err != nil {
 		return nil, err
 	}
@@ -197,40 +302,8 @@ func (r *Resolver) mounted(ctx context.Context, m Media) (fs.FS, error) {
 	return fsys, nil
 }
 
-func (r *Resolver) fromExport(m Media, fsys fs.FS, id uint32) (Track, error) {
-	for fresh := false; ; fresh = true {
-		r.mu.Lock()
-		src := r.exports[m]
-		r.mu.Unlock()
-		if src == nil || fresh {
-			var err error
-			if src, err = export.OpenFS(fsys, "/"); err != nil {
-				return Track{}, err
-			}
-			r.mu.Lock()
-			if r.exports == nil {
-				r.exports = map[Media]*export.Source{}
-			}
-			r.exports[m] = src
-			r.mu.Unlock()
-		}
-		tracks, _ := src.Tracks()
-		i, ok := slices.BinarySearchFunc(tracks, id, func(t masterdb.Track, id uint32) int { return cmp.Compare(t.ID, id) })
-		if ok {
-			t := tracks[i]
-			return Track{
-				Album: t.Album.Name, Artist: t.Artist.Name, BPM: float64(t.BPM) / 100, Duration: t.Length, File: t.FolderPath,
-				Genre: t.Genre.Name, Key: t.Key.Name, Title: t.Title, Via: "export", image: t.ImagePath,
-			}, nil
-		}
-		if fresh {
-			return Track{}, errors.Newf("nowplaying: track %d is not in the export", id)
-		}
-	}
-}
-
 func (r *Resolver) fromDBServer(addr netip.Addr, k Key) (Track, []byte, error) {
-	device := cmp.Or(r.Device, DefaultDevice)
+	device := cmp.Or(r.Device, k.Source)
 	c, err := dbserver.DialQuery(addr.String(), cmp.Or(r.QueryPort, dbserver.PortQueryPort), device, cmp.Or(r.Timeout, 5*time.Second))
 	if err != nil {
 		return Track{}, nil, err
