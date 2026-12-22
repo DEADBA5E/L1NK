@@ -1,0 +1,238 @@
+package nowplaying
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/cockroachdb/errors"
+)
+
+const (
+	APIPath        = "/api"
+	DefaultPort    = 8791
+	Heartbeat      = 5 * time.Second
+	maxArt         = 16 << 20
+	reconnectAfter = 2 * time.Second
+)
+
+type Server struct {
+	Art       *Art
+	Client    *http.Client
+	Store     *Store
+	Upstreams func() []string
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+APIPath+"/decks", s.decks)
+	mux.HandleFunc("GET "+APIPath+"/events", s.events)
+	mux.HandleFunc("GET /art/{hash}", s.art)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) decks(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(s.Store.Snapshot())
+}
+
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	snap, events, cancel := s.Store.Subscribe()
+	defer cancel()
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Content-Type", "text/event-stream")
+	send := func(typ string, v any) bool {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return false
+		}
+		_, err = io.WriteString(w, "event: "+typ+"\ndata: "+string(b)+"\n\n")
+		flusher.Flush()
+		return err == nil
+	}
+	if !send(EventSnapshot, snap) {
+		return
+	}
+	tick := time.NewTicker(Heartbeat)
+	defer tick.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case e := <-events:
+			if !send(e.Type, e) {
+				return
+			}
+		case <-tick.C:
+			if !send(EventSnapshot, s.Store.Snapshot()) {
+				return
+			}
+		}
+	}
+}
+
+func (s *Server) art(w http.ResponseWriter, r *http.Request) {
+	hash := r.PathValue("hash")
+	img, ok := s.Art.Get(hash)
+	if !ok && s.Upstreams != nil {
+		img, ok = s.fetch(r.Context(), hash)
+	}
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("Content-Length", strconv.Itoa(len(img.Data)))
+	w.Header().Set("Content-Type", img.Type)
+	w.Header().Set("ETag", strconv.Quote(hash))
+	_, _ = w.Write(img.Data)
+}
+
+func (s *Server) client() *http.Client {
+	if s.Client != nil {
+		return s.Client
+	}
+	return &http.Client{Timeout: 5 * time.Second}
+}
+
+func (s *Server) fetch(ctx context.Context, hash string) (Image, bool) {
+	for _, base := range s.Upstreams() {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, BaseURL(base)+"/art/"+url.PathEscape(hash), nil)
+		if err != nil {
+			continue
+		}
+		resp, err := s.client().Do(req)
+		if err != nil {
+			continue
+		}
+		b, err := io.ReadAll(io.LimitReader(resp.Body, maxArt))
+		_ = resp.Body.Close()
+		if err != nil || resp.StatusCode != http.StatusOK {
+			continue
+		}
+		if img, ok := Decode(b); ok && Hash(b) == hash {
+			s.Art.Put(img)
+			return img, true
+		}
+	}
+	return Image{}, false
+}
+
+func BaseURL(upstream string) string {
+	if strings.Contains(upstream, "://") {
+		return strings.TrimRight(upstream, "/")
+	}
+	return "http://" + upstream
+}
+
+type Follower struct {
+	Client   *http.Client
+	Store    *Store
+	Trace    func(string)
+	Upstream string
+}
+
+func (f *Follower) Run(ctx context.Context) error {
+	for ctx.Err() == nil {
+		err := f.stream(ctx)
+		f.Store.Merge(f.Upstream, nil)
+		if ctx.Err() != nil {
+			break
+		}
+		if err != nil && f.Trace != nil {
+			f.Trace("upstream " + f.Upstream + ": " + err.Error())
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(reconnectAfter):
+		}
+	}
+	return nil
+}
+
+func (f *Follower) stream(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, BaseURL(f.Upstream)+APIPath+"/events", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "text/event-stream")
+	client := f.Client
+	if client == nil {
+		client = &http.Client{}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return errors.Newf("nowplaying: upstream %s", resp.Status)
+	}
+	if f.Trace != nil {
+		f.Trace("following " + f.Upstream)
+	}
+	return f.read(resp.Body)
+}
+
+func (f *Follower) read(body io.Reader) error {
+	r := bufio.NewReaderSize(body, 1<<16)
+	var typ string
+	var data bytes.Buffer
+	for {
+		line, err := r.ReadBytes('\n')
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+		line = bytes.TrimRight(line, "\r\n")
+		switch {
+		case len(line) == 0:
+			if data.Len() > 0 {
+				f.handle(typ, data.Bytes())
+			}
+			typ = ""
+			data.Reset()
+		case bytes.HasPrefix(line, []byte("event:")):
+			typ = string(bytes.TrimSpace(line[6:]))
+		case bytes.HasPrefix(line, []byte("data:")):
+			data.Write(bytes.TrimSpace(line[5:]))
+		}
+	}
+}
+
+func (f *Follower) handle(typ string, data []byte) {
+	switch typ {
+	case EventSnapshot:
+		var snap Snapshot
+		if json.Unmarshal(data, &snap) == nil {
+			f.Store.Merge(f.Upstream, snap.Decks)
+		}
+	case EventDeck:
+		var e Event
+		if json.Unmarshal(data, &e) == nil && e.Deck != nil {
+			f.Store.MergeDeck(f.Upstream, *e.Deck)
+		}
+	case EventGone:
+		var e Event
+		if json.Unmarshal(data, &e) == nil {
+			f.Store.Drop(f.Upstream, e.Player)
+		}
+	}
+}

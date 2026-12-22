@@ -256,6 +256,9 @@ func (s *Store) Merge(origin string, decks []Deck) {
 	now := s.now()
 	m := map[byte]Deck{}
 	for _, d := range decks {
+		if s.echo(d) {
+			continue
+		}
 		d.Origin, d.seen = cmp.Or(d.Origin, origin), now
 		m[d.Player] = d
 	}
@@ -267,6 +270,9 @@ func (s *Store) MergeDeck(origin string, d Deck) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.init()
+	if s.echo(d) {
+		return
+	}
 	if s.upstream[origin] == nil {
 		s.upstream[origin] = map[byte]Deck{}
 	}
@@ -274,6 +280,8 @@ func (s *Store) MergeDeck(origin string, d Deck) {
 	s.upstream[origin][d.Player] = d
 	s.publish()
 }
+
+func (s *Store) echo(d Deck) bool { return s.Name != "" && d.Origin == s.Name }
 
 func (s *Store) Drop(origin string, player byte) {
 	s.mu.Lock()
@@ -295,7 +303,7 @@ func (s *Store) infer() {
 				continue
 			}
 		}
-		d.OnAir, d.OnAirSource = d.Playing && (d.OnAirFlag || !flagged), Inferred
+		d.OnAir, d.OnAirSource = d.Playing && (d.OnAirFlag || !flagged || !d.status), Inferred
 		d.Audible = 0
 		if d.OnAir {
 			d.Audible = 1
@@ -328,7 +336,9 @@ func (s *Store) merged() map[byte]Deck {
 	}
 	for p, d := range s.decks {
 		if cur, ok := out[p]; !ok || !better(cur, *d) {
-			out[p] = *d
+			local := *d
+			local.Origin = s.Name
+			out[p] = local
 		}
 	}
 	return out

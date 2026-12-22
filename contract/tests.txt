@@ -289,10 +289,20 @@ github.com/DEADBA5E/L1NK/nowplaying_test
       tag
       untagged
     NFS
+  TestServer
+    API
+      art
+      decks
+      events
+      upstream-art
+    Follow
+      merges-upstream-decks
+      skips-own-echo
   TestStore
     Beats
     Events
     Focus
+      beats-only
       flag-needs-play
       latest-start
       master-wins
