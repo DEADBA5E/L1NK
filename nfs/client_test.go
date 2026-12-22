@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/netip"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -153,6 +154,7 @@ func TestClient(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = fwd.Close() })
 		nfsd := netip.AddrPortFrom(loopback, uint16(server.NFSPort))
+		var dropped atomic.Int32
 		go func() {
 			buf := make([]byte, 1<<16)
 			var client netip.AddrPort
@@ -167,17 +169,18 @@ func TestClient(t *testing.T) {
 					_, _ = fwd.WriteToUDPAddrPort(buf[:n], nfsd)
 				case n <= maxData+512:
 					_, _ = fwd.WriteToUDPAddrPort(buf[:n], client)
+				default:
+					dropped.Add(1)
 				}
 			}
 		}()
 		small.nfsPort = fwd.LocalAddr().(*net.UDPAddr).AddrPort().Port()
-		start := time.Now()
 		b, err := fs.ReadFile(small, clientTrack)
 		if err != nil || !bytes.Equal(b, data) {
 			t.Fatalf("read %d bytes, err %v", len(b), err)
 		}
-		if took := time.Since(start); took > 5*retryAfter {
-			t.Fatalf("read took %v", took)
+		if n := dropped.Load(); n > readsInFlight {
+			t.Fatalf("%d large replies dropped, want at most %d", n, readsInFlight)
 		}
 		if got := small.readSize.Load(); got != maxData {
 			t.Fatalf("read size %d, want %d", got, maxData)
