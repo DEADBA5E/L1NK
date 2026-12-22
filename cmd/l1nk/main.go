@@ -136,7 +136,7 @@ func main() {
 	}
 	err := l1nk.Serve(ctx, cfg)
 	cancel()
-	if werr := <-watched; err == nil {
+	if werr := <-watched; werr != nil && (err == nil || errors.Is(err, context.Canceled)) {
 		err = werr
 	}
 	if err != nil {

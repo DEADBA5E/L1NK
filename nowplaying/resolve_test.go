@@ -144,6 +144,9 @@ func TestResolver(t *testing.T) {
 					t.Fatalf("resolve: %v", err)
 				}
 				if tc.wantErr {
+					if _, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: tc.track}, loopback); err == nil || mounts != 2 {
+						t.Fatalf("missing track again: %v after %d mounts", err, mounts)
+					}
 					return
 				}
 				if got.Title != tc.wantName || got.Artist != "mobygratis" || got.Via != "export" || got.File != "/"+strings.ReplaceAll(getIt, "get-it", strings.ReplaceAll(tc.wantName, " ", "-")) {
