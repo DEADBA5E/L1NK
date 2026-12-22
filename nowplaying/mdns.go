@@ -2,6 +2,7 @@ package nowplaying
 
 import (
 	"context"
+	"encoding/hex"
 	"net"
 	"net/netip"
 	"strconv"
@@ -31,11 +32,26 @@ func TXT(name, version string) []string {
 }
 
 func Advertise(name, version string, port int, ifaces []net.Interface) (func(), error) {
-	s, err := zeroconf.Register(name, Service, Domain, port, TXT(name, version), ifaces)
+	s, err := zeroconf.Register(Instance(name, port, ifaces), Service, Domain, port, TXT(name, version), ifaces)
 	if err != nil {
 		return nil, errors.Wrap(err, "nowplaying: advertise")
 	}
 	return s.Shutdown, nil
+}
+
+func Instance(name string, port int, ifaces []net.Interface) string {
+	if port != DefaultPort {
+		name += "-" + strconv.Itoa(port)
+	}
+	if len(ifaces) == 0 {
+		ifaces, _ = net.Interfaces()
+	}
+	for _, i := range ifaces {
+		if i.Flags&net.FlagLoopback == 0 && len(i.HardwareAddr) == 6 {
+			return name + "-" + hex.EncodeToString(i.HardwareAddr[3:])
+		}
+	}
+	return name
 }
 
 func Browse(ctx context.Context, ifaces []net.Interface, found func(Peer)) error {

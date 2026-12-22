@@ -224,13 +224,13 @@ func (f *Follower) read(body io.Reader, alive func()) error {
 	var data bytes.Buffer
 	for {
 		line, err := r.ReadBytes('\n')
-		alive()
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				return nil
 			}
 			return err
 		}
+		alive()
 		line = bytes.TrimRight(line, "\r\n")
 		switch {
 		case len(line) == 0:

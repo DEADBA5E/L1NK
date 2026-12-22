@@ -278,6 +278,10 @@ github.com/DEADBA5E/L1NK/nowplaying
       gone-peer-dropped
       new-peers
       same-address
+    Instance
+      mac-suffix
+      no-mac
+      other-port
     Peer
       ipv4
       ipv6
