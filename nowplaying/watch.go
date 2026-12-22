@@ -13,7 +13,10 @@ import (
 	"github.com/cockroachdb/errors"
 )
 
-const Auto = "auto"
+const (
+	Auto        = "auto"
+	BrowseEvery = time.Minute
+)
 
 type Watcher struct {
 	Addr      string
@@ -27,7 +30,7 @@ type Watcher struct {
 	Store     *Store
 	Trace     func(string)
 	Version   string
-	following map[string]bool
+	following map[string]follower
 	mu        sync.Mutex
 }
 
@@ -84,20 +87,11 @@ func (w *Watcher) Run(ctx context.Context) error {
 	ifaces := w.ifaces()
 	for _, up := range w.Follow {
 		if up != Auto {
-			w.follow(ctx, up)
+			w.follow(ctx, up, up)
 		}
 	}
 	if slices.Contains(w.Follow, Auto) {
-		go func() {
-			err := Browse(ctx, ifaces, func(p Peer) {
-				if p.Role == Role && p.Name != w.Store.Name {
-					w.follow(ctx, p.Addr)
-				}
-			})
-			if err != nil {
-				w.trace(err.Error())
-			}
-		}()
+		go w.browse(ctx, ifaces)
 	}
 	if w.Advertise {
 		stop, err := Advertise(w.Store.Name, w.Version, port, ifaces)
@@ -129,25 +123,52 @@ func (w *Watcher) ifaces() []net.Interface {
 	return []net.Interface{*iface}
 }
 
-func (w *Watcher) follow(ctx context.Context, upstream string) {
+type follower struct {
+	addr   string
+	cancel context.CancelFunc
+}
+
+func (w *Watcher) browse(ctx context.Context, ifaces []net.Interface) {
+	for ctx.Err() == nil {
+		round, cancel := context.WithTimeout(ctx, BrowseEvery)
+		err := Browse(round, ifaces, func(p Peer) {
+			if p.Role == Role && p.Name != w.Store.Name {
+				w.follow(ctx, p.Name, p.Addr)
+			}
+		})
+		<-round.Done()
+		cancel()
+		if err != nil {
+			w.trace(err.Error())
+		}
+	}
+}
+
+func (w *Watcher) follow(ctx context.Context, key, addr string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.following == nil {
-		w.following = map[string]bool{}
+		w.following = map[string]follower{}
 	}
-	if w.following[upstream] {
+	old, ok := w.following[key]
+	if ok && old.addr == addr {
 		return
 	}
-	w.following[upstream] = true
-	go func() { _ = (&Follower{Store: w.Store, Trace: w.Trace, Upstream: upstream}).Run(ctx) }()
+	if ok {
+		old.cancel()
+		w.trace("upstream " + key + " moved from " + old.addr + " to " + addr)
+	}
+	fctx, cancel := context.WithCancel(ctx)
+	w.following[key] = follower{addr: addr, cancel: cancel}
+	go func() { _ = (&Follower{Store: w.Store, Trace: w.Trace, Upstream: addr}).Run(fctx) }()
 }
 
 func (w *Watcher) upstreams() []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	out := make([]string, 0, len(w.following))
-	for up := range w.following {
-		out = append(out, up)
+	for _, f := range w.following {
+		out = append(out, f.addr)
 	}
 	slices.Sort(out)
 	return out

@@ -274,6 +274,10 @@ github.com/DEADBA5E/L1NK/nfs
       write
 github.com/DEADBA5E/L1NK/nowplaying
   TestMDNS
+    Follow
+      moved
+      new-peers
+      same-address
     Peer
       ipv4
       ipv6

@@ -1,13 +1,38 @@
 package nowplaying
 
 import (
+	"context"
 	"net"
+	"slices"
 	"testing"
 
 	"github.com/grandcat/zeroconf"
 )
 
 func TestMDNS(t *testing.T) {
+	t.Run("Follow", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			peers [][2]string
+			want  []string
+		}{
+			{name: "new-peers", peers: [][2]string{{"duo", "127.0.0.1:1"}, {"mac", "127.0.0.1:2"}}, want: []string{"127.0.0.1:1", "127.0.0.1:2"}},
+			{name: "same-address", peers: [][2]string{{"duo", "127.0.0.1:1"}, {"duo", "127.0.0.1:1"}}, want: []string{"127.0.0.1:1"}},
+			{name: "moved", peers: [][2]string{{"duo", "127.0.0.1:1"}, {"duo", "127.0.0.1:3"}}, want: []string{"127.0.0.1:3"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				w := &Watcher{Store: &Store{Name: "self"}}
+				for _, p := range tc.peers {
+					w.follow(ctx, p[0], p[1])
+				}
+				if got := w.upstreams(); !slices.Equal(got, tc.want) {
+					t.Fatalf("upstreams %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
 	t.Run("Peer", func(t *testing.T) {
 		for _, tc := range []struct {
 			entry  zeroconf.ServiceEntry
