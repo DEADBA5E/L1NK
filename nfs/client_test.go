@@ -6,9 +6,12 @@ import (
 	"io"
 	"io/fs"
 	"math/rand/v2"
+	"net"
 	"net/netip"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/cockroachdb/errors"
 )
@@ -139,6 +142,48 @@ func TestClient(t *testing.T) {
 					_ = m.Close()
 				}
 			})
+		}
+	})
+	t.Run("SmallReadsOnly", func(t *testing.T) {
+		defer func(d time.Duration) { retryAfter = d }(retryAfter)
+		retryAfter = 20 * time.Millisecond
+		small := dialFS(t, server)
+		fwd, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(netip.AddrPortFrom(loopback, 0)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = fwd.Close() })
+		nfsd := netip.AddrPortFrom(loopback, uint16(server.NFSPort))
+		var dropped atomic.Int32
+		go func() {
+			buf := make([]byte, 1<<16)
+			var client netip.AddrPort
+			for {
+				n, from, err := fwd.ReadFromUDPAddrPort(buf)
+				if err != nil {
+					return
+				}
+				switch {
+				case from != nfsd:
+					client = from
+					_, _ = fwd.WriteToUDPAddrPort(buf[:n], nfsd)
+				case n <= maxData+512:
+					_, _ = fwd.WriteToUDPAddrPort(buf[:n], client)
+				default:
+					dropped.Add(1)
+				}
+			}
+		}()
+		small.nfsPort = fwd.LocalAddr().(*net.UDPAddr).AddrPort().Port()
+		b, err := fs.ReadFile(small, clientTrack)
+		if err != nil || !bytes.Equal(b, data) {
+			t.Fatalf("read %d bytes, err %v", len(b), err)
+		}
+		if n := dropped.Load(); n > readsInFlight {
+			t.Fatalf("%d large replies dropped, want at most %d", n, readsInFlight)
+		}
+		if got := small.readSize.Load(); got != maxData {
+			t.Fatalf("read size %d, want %d", got, maxData)
 		}
 	})
 	t.Run("ReadFile", func(t *testing.T) {

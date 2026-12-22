@@ -25,6 +25,10 @@ type syncSpec struct {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "watch" {
+		watch(os.Args[2:])
+		return
+	}
 	home, _ := os.UserHomeDir()
 	host, _ := os.Hostname()
 	cfg := l1nk.Config{}
@@ -61,6 +65,9 @@ func main() {
 	verbose := flag.Bool("v", false, "log each request")
 	color := flag.String("waveform-color", "3band", "waveform colour players draw, which they take from L1NK when they link: blue, rgb or 3band")
 	waveforms := flag.String("waveforms", "auto", "where waveforms come from: library (rekordbox's analysis files), generate (DEADBEA7, from the audio), or auto (the files, generating what is missing)")
+	watching := flag.Bool("watch", false, "also serve the now-playing feed, as l1nk watch does, with the full player status L1NK receives on the link")
+	var w watchFlags
+	w.register(flag.CommandLine, "watch-")
 	flag.Usage = usage
 	flag.Parse()
 	cfg.Mode = l1nk.Mode(*mode)
@@ -87,7 +94,7 @@ func main() {
 	cfg.Number = byte(*number)
 	cfg.Trace = func(event string) {
 		if *verbose || !strings.HasPrefix(event, "db ") {
-			fmt.Fprintln(os.Stderr, "l1nk:", event)
+			logEvent(event)
 		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -113,7 +120,26 @@ func main() {
 		}
 		cfg.Share, cfg.Source, cfg.Waveforms = c.Dir, c, library.WaveformsLibrary
 	}
-	if err := l1nk.Serve(ctx, cfg); err != nil {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	watched := make(chan error, 1)
+	if *watching {
+		wt := w.watcher(cfg.Interface, cfg.Trace)
+		wt.Ports, cfg.Observer = []int{l1nk.BeatPort}, wt.Store
+		go func() {
+			err := wt.Run(ctx)
+			cancel()
+			watched <- err
+		}()
+	} else {
+		watched <- nil
+	}
+	err := l1nk.Serve(ctx, cfg)
+	cancel()
+	if werr := <-watched; werr != nil && (err == nil || errors.Is(err, context.Canceled)) {
+		err = werr
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "l1nk:", err)
 		os.Exit(1)
 	}
@@ -121,6 +147,7 @@ func main() {
 
 func usage() {
 	fmt.Fprint(flag.CommandLine.Output(), `Usage: l1nk [-mode cdj|rekordbox|encrypted] [flags]
+       l1nk watch [flags]    serve what each deck is playing (l1nk watch -h)
 
 L1NK serves a rekordbox library, or a rekordbox USB or SD export (-export), to Pro DJ Link players.
 
@@ -140,6 +167,8 @@ Examples:
   l1nk -interface en1 -mode encrypted -cabinet my-duo-cabinet
   l1nk -interface en1 -export /Volumes/USB   # a USB or SD stick exported by rekordbox
   l1nk -interface en1 -mode rekordbox -export nfs://10.0.0.186/B   # the SD card in the CDJ at 10.0.0.186
+  l1nk -interface eth0 -mode rekordbox -watch   # on an OMNIS-DUO, also serving now playing on :8791
+  l1nk watch -upstream auto                     # on a Mac, merging every watcher found over mDNS
 
 Flags:
 `)
