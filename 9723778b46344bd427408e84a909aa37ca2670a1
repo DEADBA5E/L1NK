@@ -1,0 +1,24 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "f64cae93a12d36f99007fed9a64654339165146a",
+  "cost_usd": 0.7337822999999999,
+  "findings": [
+    {
+      "file": "cmd/l1nk/main.go",
+      "line": 138,
+      "message": "When wt.Run fails first (for example, :8791 is already in use), cancel() reaches l1nk.Serve while it is still setting up. Serve's shared.ListenPacket(ctx, …) then fails with a cancellation error, so err != nil and werr is dropped. The user sees something like 'l1nk: discovery port: operation was canceled' instead of the real listen error. Prefer werr when it is non-nil and Serve's error came from cancellation.",
+      "severity": "advice"
+    },
+    {
+      "file": "nowplaying/resolve_test.go",
+      "line": 127,
+      "message": "The commit message says a track missing from an unchanged export.pdb no longer triggers a full re-read, but nothing tests this. The 'missing' case returns before the mounts check. Assert that resolving a missing track again does not mount or load export.pdb again, so this cannot quietly regress.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "l1nk -watch now stops serving when the watcher fails, a Follower reconnects after 15 s of upstream silence, and a track missing from an unchanged export no longer reloads it. The change is sound, but when the watcher is what fails, its error can be hidden by the error that cancelling causes in Serve.",
+  "tree": "9723778b46344bd427408e84a909aa37ca2670a1",
+  "version": 1
+}
