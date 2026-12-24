@@ -1,0 +1,11 @@
+{
+  "base": "624a441faf16103774d5875ae6e69bc7be298744",
+  "commit": "072a23e6f45a74d67aa117a5a8083efe4b31f73a",
+  "cost_usd": 0.2416189,
+  "findings": [],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Queues one more dial back when a player links again while L1NK's earlier link to it is still open, and probes idle links with keepalives so stale ones close. The state handling is correctly locked, the new path is tested, and the change looks safe.",
+  "tree": "67c8946967cff7dff7dda02e76ab8f382994b25a",
+  "version": 1
+}
