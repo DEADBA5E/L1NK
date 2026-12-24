@@ -113,18 +113,19 @@ func (a *Announcer) openMedia(host string, pkt []byte) ([]byte, func([]byte) []b
 // ! to L1NK, tx from L1NK's dial back, which is the key the OMNIS-DUO opens
 // ! L1NK's packets with.
 type controlLink struct {
-	cab     *cabinet.Cabinet
-	dialing map[string]bool
-	mu      sync.Mutex
-	port    int
-	rx      *keyStore
-	trace   func(string)
-	tx      *keyStore
+	cab      *cabinet.Cabinet
+	dialing  map[string]bool
+	mu       sync.Mutex
+	port     int
+	relinked map[string]bool
+	rx       *keyStore
+	trace    func(string)
+	tx       *keyStore
 }
 
 func newLink(cab *cabinet.Cabinet, trace func(string)) *controlLink {
 	return &controlLink{
-		cab: cab, dialing: map[string]bool{}, port: ControlPort, rx: &keyStore{m: map[string][]session.Key{}},
+		cab: cab, dialing: map[string]bool{}, port: ControlPort, relinked: map[string]bool{}, rx: &keyStore{m: map[string][]session.Key{}},
 		trace: trace, tx: &keyStore{m: map[string][]session.Key{}},
 	}
 }
@@ -245,29 +246,39 @@ func clientConfig(cab *cabinet.Cabinet) *tls.Config {
 }
 
 // ! dialBack answers each link a peer opens with a link of L1NK's own, as
-// ! rekordbox does, so a peer that rebooted gets a fresh tx key.
+// ! rekordbox does, so a peer that rebooted gets a fresh tx key. While the last
+// ! one is still open, the answer waits until it closes: a peer may link again in
+// ! answer to L1NK's own link, and the two must not keep setting each other off.
 func (l *controlLink) dialBack(ctx context.Context, host string) {
 	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.dialing[host] {
-		l.mu.Unlock()
+		l.relinked[host] = true
 		return
 	}
 	l.dialing[host] = true
-	l.mu.Unlock()
 	go func() {
-		defer func() {
+		for again := true; again; {
+			l.dial(ctx, host)
 			l.mu.Lock()
-			delete(l.dialing, host)
+			again = l.relinked[host] && ctx.Err() == nil
+			delete(l.relinked, host)
+			if !again {
+				delete(l.dialing, host)
+			}
 			l.mu.Unlock()
-		}()
-		l.dial(ctx, host)
+		}
 	}()
 }
+
+// ! A peer that lost power never closes its connections, but once it is back it
+// ! resets one that is probed.
+var controlKeepAlive = net.KeepAliveConfig{Count: 6, Enable: true, Idle: 5 * time.Second, Interval: 5 * time.Second}
 
 func (l *controlLink) dial(ctx context.Context, host string) {
 	trace, cab := l.trace, l.cab
 	addr := net.JoinHostPort(host, strconv.Itoa(l.port))
-	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp4", addr)
+	conn, err := (&net.Dialer{KeepAliveConfig: controlKeepAlive, Timeout: 5 * time.Second}).DialContext(ctx, "tcp4", addr)
 	if err != nil {
 		trace("control dial " + addr + " failed: " + err.Error())
 		return
