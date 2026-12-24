@@ -1,0 +1,24 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "13d9442a14d33cc8a83f741621766041b3e93692",
+  "cost_usd": 0.9467036,
+  "findings": [
+    {
+      "file": "nowplaying/mdns.go",
+      "line": 43,
+      "message": "`Instance` keeps the domain part of the name, while `Host` strips it. On macOS the default `-name` is `os.Hostname()`, such as `mini.local`, so the instance becomes `mini.local-23a74c` and the dot splits it into two DNS labels. grandcat's browser copes with that, but Bonjour tools such as dns-sd and other DNS-SD clients will mis-parse the service or drop it. Strip the domain (or escape the dot) as `Host` does.",
+      "severity": "advice"
+    },
+    {
+      "file": "nowplaying/mdns.go",
+      "line": 137,
+      "message": "`peer()` follows only the first IPv4 address in the entry. Without `-interface`, `Advertise` publishes every non-link-local address on every interface, such as utun/Tailscale, bridge or Docker addresses. If an unreachable one comes first, the follower gives up after a minute and the next browse round picks the same address again, so the watcher is never followed. Either try the addresses in turn, or advertise only the addresses of the interface each announcement goes out on.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds a passive link Monitor, richer status and beat parsing, and the nowplaying package: per-deck tracking, metadata and art lookup, an HTTP/SSE feed and mDNS discovery, plus `l1nk watch` and `l1nk -watch`. It looks sound and well tested; the two issues are in the mDNS instance name and which address a found watcher is followed at.",
+  "tree": "9ea51352f9868687685db5a56937176b3e6a418f",
+  "version": 1
+}

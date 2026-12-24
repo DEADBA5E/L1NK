@@ -1,0 +1,18 @@
+{
+  "base": "f40830ba3a9989ef7b407d6cc3607dab2912f551",
+  "commit": "71730ba5be16b5a8d08ac40e4de6874a766cfb48",
+  "cost_usd": 0.2390356,
+  "findings": [
+    {
+      "file": "71730ba",
+      "line": 0,
+      "message": "The second paragraph describes how the emulator test behaves (skips unless both env vars are set, still passes with other gear on the network). That is test detail, not a release note. Drop it, or rewrite it as something users of the package notice.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds Pro DJ Link keepalive discovery on UDP 50000. Each device is classified as a player, mixer, rekordbox computer or unknown, devices expire after 10s, a new player replaces the old one on the same number, and lists are sorted by number. Unit tests and an opt-in emulator test cover it. The logic looks correct and safe; the only finding is a commit message nit.",
+  "tree": "4b713220f3b88601649cce19d5e4a297847ed1f3",
+  "version": 1
+}

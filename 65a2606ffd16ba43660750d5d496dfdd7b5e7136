@@ -1,0 +1,30 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "c1eba97bbc03bdd7597a1ee07d8b00e89e45c5ce",
+  "cost_usd": 0.6806171000000001,
+  "findings": [
+    {
+      "file": "nowplaying/watch.go",
+      "line": 134,
+      "message": "Upstreams found with auto are now keyed only by p.Name, and -name defaults to the hostname. Two identical units (two OMNIS-DUOs with the same hostname) share one key, so each mDNS answer looks like a move: one follower cancels the other and they swap back and forth. Only one is followed at any time, and its decks keep being dropped and merged back. Key by name and address, or by the mDNS instance, and treat an entry as moved only when its old address has stopped answering.",
+      "severity": "blocking"
+    },
+    {
+      "file": "nowplaying/watch.go",
+      "line": 89,
+      "message": "Upstreams given as -upstream host:port are keyed by address, but auto keys them by name. A watcher listed both ways gets two Followers writing to the same Store origin, and when either one reconnects, Merge(origin, nil) wipes the other's decks until its next snapshot arrives. Skip an mDNS peer whose address is already followed.",
+      "severity": "advice"
+    },
+    {
+      "file": "nowplaying/mdns_test.go",
+      "line": 21,
+      "message": "The moved case only checks upstreams(). Nothing checks that the old Follower is stopped and that its decks are dropped from the Store, and that is the behaviour the commit promises (\"dropped at its old one\").",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "With -upstream auto, the watcher now looks for other watchers over mDNS again every minute and follows each by its advertised name, so a watcher that comes back at a new address is followed there. The idea is sound, but using the name as the key breaks when two watchers share one: the default name is the hostname, and identical devices often have the same hostname.",
+  "tree": "65a2606ffd16ba43660750d5d496dfdd7b5e7136",
+  "version": 1
+}

@@ -1,0 +1,24 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "2ecb153aae2af7d192cf55af224807c4f5150457",
+  "cost_usd": 0.9730789,
+  "findings": [
+    {
+      "file": "nfs/client.go",
+      "line": 340,
+      "message": "Until a 64 KB read succeeds, each one gets a single try with a 250 ms timeout, and ReadAt starts up to 8 of them at once. If any one reply is lost (a 64 KB UDP reply is split into ~45 IP fragments) or is late, for example because rekordbox's disk cache is cold or the OMNIS-DUO is on Wi-Fi, readSize is set to 8 KB for the client's lifetime. Export loads from servers that do support large reads then run slower for good. Before this change those reads got 5 tries with backoff. Consider falling back only after a few large reads in a row go unanswered, or trying 64 KB again later.",
+      "severity": "advice"
+    },
+    {
+      "file": "nfs/client_test.go",
+      "line": 179,
+      "message": "SmallReadsOnly fails if the whole file read through the forwarding proxy takes longer than 100 ms (5×20 ms), which can happen on a loaded CI machine and make the test flaky. A check that does not depend on wall-clock time, such as counting the large requests the proxy sees, would be steadier.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "This review covers every commit from the base up to 2ecb153: the passive link Monitor, richer status parsing, the nowplaying store, resolver, HTTP feed and mDNS, and, in the head commit, a single try for a 64 KB NFS read that has never been answered. The change looks sound. My one concern is that a 64 KB read which misses that single try now drops the client to 8 KB reads for good.",
+  "tree": "e599cea38ba89ad21b03fb7c059e0cbefc101e41",
+  "version": 1
+}

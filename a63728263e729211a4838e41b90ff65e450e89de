@@ -1,0 +1,30 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "62c12fc54f56e3d70de45440b2dd1c7b3f4d0136",
+  "cost_usd": 0.6837243000000001,
+  "findings": [
+    {
+      "file": "nowplaying/resolve.go",
+      "line": 133,
+      "message": "Once export.pdb has loaded for a player slot, lookups use it before asking the dbserver, and it is only reloaded when a track ID is missing from it. Export track IDs are small sequential numbers, so after a USB or SD swap, track 5 on the new stick matches track 5 on the old one and the deck shows another song's title and art. The cached mount and the `r.tracks` entry (keyed only by source/slot/track) keep that wrong answer indefinitely. The export, mount and track caches need to be dropped when the media changes, for example on a status change of media or when a slot empties.",
+      "severity": "blocking"
+    },
+    {
+      "file": "nowplaying/resolve_test.go",
+      "line": 0,
+      "message": "Nothing tests the reload path: a loaded export that lacks the requested track should fall back to the dbserver and reload export.pdb. That is the only way this change notices new media, and it is untested.",
+      "severity": "advice"
+    },
+    {
+      "file": "nowplaying/resolve.go",
+      "line": 159,
+      "message": "When loading export.pdb fails, its entry is deleted, so each later successful dbserver lookup on that slot calls `r.export` again and starts another NFS mount and full export read. A slot whose export.pdb is unreadable gets re-read on every new track with no backoff.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-5 claude-haiku-5-5",
+  "summary": "The resolver now names a track through the source player's dbserver while export.pdb loads in the background, switches to the export once it has loaded, and poses as the source player by default. The fallback logic is sound, but an export that has already loaded is never replaced when the media in that slot changes, so the wrong track can be named.",
+  "tree": "a63728263e729211a4838e41b90ff65e450e89de",
+  "version": 1
+}
