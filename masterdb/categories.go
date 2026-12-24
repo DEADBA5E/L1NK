@@ -24,3 +24,8 @@ var DefaultCategories = []Category{
 	{Class: -0x70, ID: 17, Name: "FOLDER", Seq: 9},
 	{Class: -0x74, Disable: 5, ID: 27, Name: "DATE ADDED", Seq: 10},
 }
+
+var DefaultColors = []Color{
+	{Comment: "Pink", ID: 1, SortKey: 1}, {Comment: "Red", ID: 2, SortKey: 2}, {Comment: "Orange", ID: 3, SortKey: 3}, {Comment: "Yellow", ID: 4, SortKey: 4},
+	{Comment: "Green", ID: 5, SortKey: 5}, {Comment: "Aqua", ID: 6, SortKey: 6}, {Comment: "Blue", ID: 7, SortKey: 7}, {Comment: "Purple", ID: 8, SortKey: 8},
+}

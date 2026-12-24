@@ -94,7 +94,7 @@ func OpenFS(fsys fs.FS, dir string) (*Source, error) {
 		tr := masterdb.Track{
 			Album: named(albums, r.u32(0x40)), AnalysisDataPath: str(14), Artist: named(artists, r.u32(0x44)),
 			BPM: int(r.u32(0x38)), BitRate: int(r.u32(0x30)), ColorID: uint32(r.u8(0x58)), Comment: str(16),
-			FileSize: int64(r.u32(0x10)), FileType: fileType(file), FolderPath: s.abs(file), Genre: named(genres, r.u32(0x3c)),
+			FileSize: int64(r.u32(0x10)), FileType: masterdb.FileType(file), FolderPath: s.abs(file), Genre: named(genres, r.u32(0x3c)),
 			ID: r.u32(0x48), ImagePath: artwork[r.u32(0x1c)], Key: named(keys, r.u32(0x20)), Label: named(labels, r.u32(0x28)),
 			Length: int(r.u16(0x54)), OriginalArtist: named(artists, r.u32(0x24)), PlayCount: int(r.u16(0x4e)),
 			Rating: int(r.u8(0x59)), ReleaseYear: int(r.u16(0x50)), Remixer: named(artists, r.u32(0x2c)),
@@ -135,10 +135,6 @@ func entries(rows []row, list, track, index int) map[uint32][]masterdb.Entry {
 		slices.SortStableFunc(es, func(a, b masterdb.Entry) int { return cmp.Compare(a.TrackNo, b.TrackNo) })
 	}
 	return out
-}
-
-func fileType(file string) int {
-	return map[string]int{".aif": 12, ".aiff": 12, ".flac": 5, ".m4a": 4, ".mp3": 1, ".wav": 11}[strings.ToLower(path.Ext(file))]
 }
 
 func (s *Source) abs(rel string) string {

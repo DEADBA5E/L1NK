@@ -15,6 +15,10 @@ func (l *Library) readTags(path string) (map[string][]byte, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "library: anlz")
 	}
+	return parseTags(path, b)
+}
+
+func parseTags(path string, b []byte) (map[string][]byte, error) {
 	be := binary.BigEndian
 	if len(b) < 12 || string(b[:4]) != "PMAI" {
 		return nil, errors.Newf("library: %s is not an ANLZ file", path)

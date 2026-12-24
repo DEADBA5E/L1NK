@@ -29,6 +29,13 @@ type Source interface {
 	Tracks() ([]masterdb.Track, error)
 }
 
+// ! A Stored source keeps its analysis files and artwork itself instead of under Share. Artwork takes a
+// ! track or album ID and is empty when there is none.
+type Stored interface {
+	Analysis(trackID uint32, ext string) ([]byte, error)
+	Artwork(id uint32) ([]byte, error)
+}
+
 type Library struct {
 	FS         fs.FS
 	Generator  Generator

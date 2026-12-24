@@ -1,26 +1,10 @@
 package catalog
 
 import (
-	"hash/fnv"
 	"slices"
-	"strings"
 
 	"github.com/DEADBA5E/L1NK/masterdb"
 )
-
-var colors = []masterdb.Color{
-	{Comment: "Pink", ID: 1, SortKey: 1}, {Comment: "Red", ID: 2, SortKey: 2}, {Comment: "Orange", ID: 3, SortKey: 3}, {Comment: "Yellow", ID: 4, SortKey: 4},
-	{Comment: "Green", ID: 5, SortKey: 5}, {Comment: "Aqua", ID: 6, SortKey: 6}, {Comment: "Blue", ID: 7, SortKey: 7}, {Comment: "Purple", ID: 8, SortKey: 8},
-}
-
-func named(kind, name string) masterdb.Named {
-	if name == "" {
-		return masterdb.Named{}
-	}
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(kind + "\x00" + strings.ToLower(name)))
-	return masterdb.Named{ID: max(h.Sum32()&0x7fffffff, 1), Name: name}
-}
 
 func (c *Catalog) snapshot() index {
 	c.mu.Lock()
@@ -47,7 +31,7 @@ func (c *Catalog) All(table string) ([]masterdb.Named, error) {
 	seen := map[uint32]bool{}
 	var out []masterdb.Named
 	for _, t := range c.listed() {
-		n := named(kind, map[string]string{"album": t.Album, "artist": t.Artist}[kind])
+		n := masterdb.NameID(kind, map[string]string{"album": t.Album, "artist": t.Artist}[kind])
 		if n.ID != 0 && !seen[n.ID] {
 			seen[n.ID] = true
 			out = append(out, n)
@@ -77,7 +61,7 @@ func (*Catalog) Categories() ([]masterdb.Category, error) {
 	return slices.Clone(masterdb.DefaultCategories), nil
 }
 
-func (*Catalog) Colors() ([]masterdb.Color, error) { return slices.Clone(colors), nil }
+func (*Catalog) Colors() ([]masterdb.Color, error) { return slices.Clone(masterdb.DefaultColors), nil }
 
 func (c *Catalog) Entries(playlistID uint32) ([]masterdb.Entry, error) {
 	present := map[uint32]bool{}
@@ -127,9 +111,9 @@ func (c *Catalog) Tracks() ([]masterdb.Track, error) {
 	var out []masterdb.Track
 	for _, t := range c.listed() {
 		out = append(out, masterdb.Track{
-			Album: named("album", t.Album), AnalysisDataPath: t.Analysis, Artist: named("artist", t.Artist), BPM: t.BPM, BitRate: t.BitRate,
+			Album: masterdb.NameID("album", t.Album), AnalysisDataPath: t.Analysis, Artist: masterdb.NameID("artist", t.Artist), BPM: t.BPM, BitRate: t.BitRate,
 			CreatedAt: t.Added.Local().Format("2006-01-02 15:04:05.000 -07:00"), DateCreated: t.Added, FileSize: t.FileSize, FileType: t.FileType,
-			FolderPath: c.abs(t.Audio), ID: t.ID, ImagePath: t.Artwork, Key: named("key", t.Key), Label: named("label", t.Label), Length: t.Length,
+			FolderPath: c.abs(t.Audio), ID: t.ID, ImagePath: t.Artwork, Key: masterdb.NameID("key", t.Key), Label: masterdb.NameID("label", t.Label), Length: t.Length,
 			ReleaseYear: t.Year, SampleRate: t.SampleRate, Title: t.Title, TrackNo: t.Number,
 		})
 	}

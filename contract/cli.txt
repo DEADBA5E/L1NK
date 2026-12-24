@@ -1,0 +1,80 @@
+$ l1nk -h
+l1nk connects DJ libraries to Pro DJ Link players such as the CDJ-3000 and OMNIS-DUO.
+
+Usage: l1nk COMMAND [flags] [SRC]
+
+  serve  Serve a library to players
+  sync   Download and analyze streaming playlists
+  watch  Serve what each deck is playing
+
+SRC is a music folder or a .cdb library (default: the current folder), or another library
+that "l1nk serve -h" lists.
+
+Run "l1nk COMMAND -h" for a command's flags.
+Exit codes: 0 success, 1 failed, 2 wrong usage.
+
+$ l1nk serve -h
+Usage: l1nk serve [flags] [SRC]
+
+Serve a library to the players on a Pro DJ Link network until stopped. It is only read.
+On a player, choose it as a LINK source.
+
+SRC can be:
+  a music folder or a .cdb library
+  a rekordbox USB or SD export, such as /Volumes/USB
+  a player's own USB (C) or SD (B) slot, such as nfs://192.168.1.20/C
+  the rekordbox collection's folder, ~/Library/Pioneer/rekordbox
+  a catalog made by "l1nk sync"
+
+For an OMNIS-DUO, use -mode rekordbox.
+
+  -addr ADDR       address on -interface to serve from, when it has several
+  -cabinet DIR     join over the encrypted link, as rekordbox 7 does, with the certificates
+                   copied from your own player; only for players that refuse plaintext
+  -color NAME      waveform color players draw: blue, rgb or 3band (default 3band)
+  -discovery ADDR  address to listen for players on, such as the network's broadcast
+                   address when rekordbox is running too
+  -interface NAME  network interface the players are on (default en0)
+  -mode NAME       how to join: cdj, or rekordbox for an OMNIS-DUO (default cdj)
+  -name NAME       name players show (default: this computer's)
+  -number N        device number, different for each L1NK on the link: 17 to 20, or 41 to 44
+                   to join as rekordbox or as a wireless source (default: the first)
+  -v               log every request
+  -watch ADDR      also serve the now-playing feed there, such as :8791; see "l1nk watch -h"
+  -waveforms NAME  where a rekordbox library's waveforms come from: library, generate (from
+                   the audio) or auto (generate what the library lacks) (default auto)
+
+$ l1nk sync -h
+Usage: l1nk sync [flags] PROVIDER:PLAYLIST...
+
+Download playlists from a streaming provider into a catalog and analyze their tracks, for
+"l1nk serve" to serve without rekordbox. PLAYLIST is a provider's playlist ID, or words of
+its name: the newest playlist whose name has all of them.
+
+  -assets DIR  DEADBEA7 asset pack that analyzes the tracks (default: deadbea7-assets
+               in L1NK's settings folder)
+  -o DIR       catalog to save in (default: catalog in L1NK's settings folder)
+
+$ l1nk watch -h
+Usage: l1nk watch [flags]
+
+Serve what each deck is playing, with full-size cover art, to any device on the network,
+without joining the link:
+
+  GET /api/decks     every deck and the focus deck, as JSON
+  GET /api/events    the same as server-sent events: snapshot, deck, focus, gone
+  GET /art/{hash}    cover art by content hash
+
+Players only send their full status to devices on the link, so this sees beats, tempo and
+the players themselves. For track IDs, on-air and play state, use "l1nk serve -watch", or
+follow one that does with -upstream.
+
+  -addr ADDR       address to serve the feed on (default :8791)
+  -advertise       advertise the feed over mDNS; -advertise=false turns it off (default true)
+  -device N        player number to ask for track details as (default: the player's own,
+                   which CDJ-3000s answer)
+  -interface NAME  network interface to find watchers on (default: all of them)
+  -list            list the watchers found over mDNS and exit
+  -name NAME       name to advertise the feed under (default: this computer's)
+  -upstream ADDR   also show the decks another watcher sees, or auto for every watcher
+                   found over mDNS; repeatable
