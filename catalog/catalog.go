@@ -66,6 +66,16 @@ type Catalog struct {
 	mu    sync.Mutex
 }
 
+// ! Is reports whether Sync has made a catalog in a folder, unlike any other index.json.
+func Is(dir string) bool {
+	file, err := os.Stat(filepath.Join(dir, indexFile))
+	if err != nil || !file.Mode().IsRegular() {
+		return false
+	}
+	sub, err := os.Stat(filepath.Join(dir, "anlz"))
+	return err == nil && sub.IsDir()
+}
+
 func Open(dir string) (*Catalog, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {

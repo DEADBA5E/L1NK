@@ -31,8 +31,11 @@ const (
 )
 
 const (
-	cdjDevice   = 0x11
-	portmapPort = 111
+	FirstCDJ       = 0x11
+	FirstRekordbox = rekordboxDevice
+	LastCDJ        = 0x14
+	LastRekordbox  = rekordboxLastDevice
+	portmapPort    = 111
 )
 
 func (m Mode) check(cabinet string) error {
@@ -150,7 +153,7 @@ func Serve(ctx context.Context, cfg Config) error {
 		ip := link.Addr.As4()
 		link.MAC = [6]byte{0x02, 0x00, ip[0], ip[1], ip[2], ip[3]}
 	}
-	cfg.Number = cmp.Or(cfg.Number, cdjDevice)
+	cfg.Number = cmp.Or(cfg.Number, FirstCDJ)
 	if cfg.Mode.rekordbox() && (cfg.Number < rekordboxDevice || cfg.Number > rekordboxLastDevice) {
 		cfg.Number = rekordboxDevice
 	}

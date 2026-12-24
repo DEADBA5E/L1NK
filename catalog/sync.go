@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/DEADBA5E/L1NK/masterdb"
 	"github.com/DEADBA5E/L1NK/provider"
 	"github.com/cockroachdb/errors"
 	mflac "github.com/mewkiz/flac"
@@ -54,10 +55,6 @@ func Choose(ps []provider.Playlist, match string) (provider.Playlist, error) {
 		return cmp.Or(b.Created.Compare(a.Created), b.Updated.Compare(a.Updated), cmp.Compare(a.Name, b.Name))
 	})
 	return found[0], nil
-}
-
-func fileType(path string) int {
-	return map[string]int{".aif": 12, ".aiff": 12, ".flac": 5, ".m4a": 4, ".mp3": 1, ".wav": 11}[strings.ToLower(filepath.Ext(path))]
 }
 
 func (c *Catalog) Sync(ctx context.Context, s Sync) (Playlist, error) {
@@ -242,7 +239,7 @@ func (c *Catalog) fetch(ctx context.Context, s Sync, t provider.Track, out *Trac
 	if err != nil {
 		return errors.Wrap(err, "catalog")
 	}
-	out.Analysis, out.Audio, out.BPM, out.Cues, out.FileSize, out.FileType, out.Key = rel, "/audio/"+s.Name+"/"+folder+"/"+filepath.Base(path), a.BPM, a.Cues, st.Size(), fileType(path), a.Key
+	out.Analysis, out.Audio, out.BPM, out.Cues, out.FileSize, out.FileType, out.Key = rel, "/audio/"+s.Name+"/"+folder+"/"+filepath.Base(path), a.BPM, a.Cues, st.Size(), masterdb.FileType(path), a.Key
 	if out.FileType == 5 {
 		if f, err := mflac.ParseFile(path); err == nil {
 			info := f.Info

@@ -145,6 +145,13 @@ func mediumPath(share, image string) string {
 
 func (l *Library) artwork(req dbserver.Message) (dbserver.Reply, error) {
 	id := req.Arg(1)
+	if s, ok := l.Source.(Stored); ok {
+		b, err := s.Artwork(id)
+		if err != nil || len(b) == 0 {
+			return blobReply(req.Type, dbserver.TypeArtworkReply, statusNone, nil), err
+		}
+		return blobReply(req.Type, dbserver.TypeArtworkReply, 0, b), nil
+	}
 	for _, table := range strings.Split(artworkTables, ",") {
 		image, err := l.Source.ImagePath(table, id)
 		if err != nil || image == "" {
@@ -213,6 +220,13 @@ func (l *Library) tags(id uint32, ext string, wanted ...string) (map[string][]by
 }
 
 func (l *Library) fileTags(t masterdb.Track, ext string) (map[string][]byte, error) {
+	if s, ok := l.Source.(Stored); ok {
+		b, err := s.Analysis(t.ID, ext)
+		if err != nil {
+			return nil, err
+		}
+		return parseTags(t.Title+" "+ext, b)
+	}
 	files, err := t.AnalysisFiles(l.Share)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,105 @@
+package command
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	cdb "github.com/DEADBA5E/CDB"
+
+	l1nk "github.com/DEADBA5E/L1NK"
+	"github.com/DEADBA5E/L1NK/cdbsource"
+	"github.com/DEADBA5E/L1NK/library"
+)
+
+func TestUsage(t *testing.T) {
+	t.Run("args", func(t *testing.T) {
+		for _, tc := range []struct {
+			args []string
+			name string
+			want string
+		}{
+			{args: []string{"-interface", "en1"}, name: "old-flags", want: `unknown command "-interface"`},
+			{args: []string{"serve", "a", "b"}, name: "two-sources", want: "want [SRC]"},
+			{args: []string{"serve", "-mode", "encrypted"}, name: "mode", want: "want cdj, rekordbox"},
+			{args: []string{"serve", "-cabinet", "certs", "-mode", "cdj"}, name: "cabinet-as-cdj", want: "can't be used with -mode cdj"},
+			{args: []string{"serve", "-cabinet", "certs", "-number", "17"}, name: "cabinet-number", want: "-number must be 41 to 44"},
+			{args: []string{"serve", "-color", "red"}, name: "color", want: "want blue, rgb, 3band"},
+			{args: []string{"serve", "-number", "5"}, name: "cdj-number", want: "17 to 20, or 41 to 44"},
+			{args: []string{"serve", "-mode", "rekordbox", "-number", "17"}, name: "rekordbox-number", want: "-number must be 41 to 44"},
+			{args: []string{"sync"}, name: "sync-nothing", want: "want PROVIDER:PLAYLIST..."},
+			{args: []string{"sync", "tidal"}, name: "sync-no-playlist", want: `"tidal" is not PROVIDER:PLAYLIST`},
+			{args: []string{"watch", "a"}, name: "watch-argument", want: `unexpected argument "a"`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var stdout, stderr bytes.Buffer
+				if code := New(&stdout, &stderr).Run(t.Context(), tc.args, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), tc.want) {
+					t.Errorf("exit %d, stderr %q, want %q", code, stderr.String(), tc.want)
+				}
+			})
+		}
+	})
+}
+
+func TestOpen(t *testing.T) {
+	touch := func(names ...string) string {
+		file := filepath.Join(names...)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	usb, rekordbox, synced, music := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	touch(usb, "PIONEER", "rekordbox", "export.pdb")
+	master := touch(rekordbox, "master.db")
+	touch(synced, "index.json")
+	touch(synced, "anlz", "1.DAT")
+	touch(music, "index.json")
+	lib := filepath.Join(music, "music.cdb")
+	db, err := cdb.Open(t.Context(), lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	quiet := tool{err: io.Discard, out: io.Discard}
+	t.Run("source", func(t *testing.T) {
+		for _, tc := range []struct {
+			check func(l1nk.Config) bool
+			name  string
+			src   string
+		}{
+			{check: func(c l1nk.Config) bool { return c.Export == usb && c.Source == nil }, name: "export", src: usb},
+			{check: func(c l1nk.Config) bool { return c.Export == "nfs://10.0.0.1/C" }, name: "player", src: "nfs://10.0.0.1/C"},
+			{check: func(c l1nk.Config) bool { return c.DB == master && c.Share == filepath.Join(rekordbox, "share") }, name: "rekordbox", src: rekordbox},
+			{check: func(c l1nk.Config) bool { return c.DB == master && c.Share == filepath.Join(rekordbox, "share") }, name: "master.db", src: master},
+			{check: func(c l1nk.Config) bool { return c.Share == synced && c.Waveforms == library.WaveformsLibrary }, name: "catalog", src: synced},
+			{check: func(c l1nk.Config) bool { _, ok := c.Source.(*cdbsource.Source); return ok }, name: "library", src: lib},
+			{check: func(c l1nk.Config) bool { _, ok := c.Source.(*cdbsource.Source); return ok }, name: "folder", src: music},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var cfg l1nk.Config
+				c, err := quiet.open(t.Context(), tc.src, &cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer c.Close()
+				if !tc.check(cfg) {
+					t.Errorf("config %+v", cfg)
+				}
+			})
+		}
+	})
+	t.Run("nothing-there", func(t *testing.T) {
+		if _, err := quiet.open(t.Context(), t.TempDir(), &l1nk.Config{}); err == nil || !strings.Contains(err.Error(), "deadbea7 analyze") {
+			t.Errorf("error %v", err)
+		}
+	})
+}

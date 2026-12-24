@@ -126,7 +126,7 @@ func emulatorSource(t *testing.T, fromCatalog bool, playlist string) (l1nk.Confi
 	}
 	dir := os.Getenv("L1NK_CATALOG")
 	if dir == "" {
-		t.Skip("set L1NK_CATALOG to serve a catalog synced with l1nk -sync")
+		t.Skip("set L1NK_CATALOG to serve a catalog synced with l1nk sync")
 	}
 	c, err := catalog.Open(dir)
 	if err != nil {

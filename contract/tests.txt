@@ -29,6 +29,14 @@ github.com/DEADBA5E/L1NK/catalog_test
     Sync
       all
       partial
+github.com/DEADBA5E/L1NK/cdbsource
+  TestSource
+    cues
+    playlists
+    same-ids
+    same-name
+    stored
+    track
 github.com/DEADBA5E/L1NK/dbserver_test
   TestMessage
     Reject
@@ -75,6 +83,30 @@ github.com/DEADBA5E/L1NK/export_test
       names
       playlists
       tracks
+github.com/DEADBA5E/L1NK/internal/command
+  TestOpen
+    nothing-there
+    source
+      catalog
+      export
+      folder
+      library
+      master.db
+      player
+      rekordbox
+  TestUsage
+    args
+      cabinet-as-cdj
+      cabinet-number
+      cdj-number
+      color
+      mode
+      old-flags
+      rekordbox-number
+      sync-no-playlist
+      sync-nothing
+      two-sources
+      watch-argument
 github.com/DEADBA5E/L1NK/library
   TestGeneratedParity [slow]
     Tags
