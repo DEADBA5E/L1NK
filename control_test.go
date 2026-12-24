@@ -60,6 +60,7 @@ func TestControlLink(t *testing.T) {
 	}
 	defer duo.Close()
 	accepted := make(chan struct{}, 4)
+	closes := make(chan struct{})
 	go func() {
 		for {
 			conn, err := duo.Accept()
@@ -74,6 +75,10 @@ func TestControlLink(t *testing.T) {
 				_, _ = conn.Write([]byte{0x01})
 				if tls.Server(conn, cab.ServerConfig()).HandshakeContext(ctx) == nil {
 					accepted <- struct{}{}
+					select {
+					case <-closes:
+					case <-ctx.Done():
+					}
 				}
 			}()
 		}
@@ -87,7 +92,7 @@ func TestControlLink(t *testing.T) {
 	}
 	go func() { _ = l.serve(ctx, ln) }()
 
-	link := func() {
+	open := func() {
 		t.Helper()
 		conn, err := net.Dial("tcp4", ln.Addr().String())
 		if err != nil {
@@ -98,11 +103,20 @@ func TestControlLink(t *testing.T) {
 		if err := tls.Client(conn, cab.ClientConfig()).HandshakeContext(ctx); err != nil {
 			t.Fatal(err)
 		}
+	}
+	answered := func() {
+		t.Helper()
 		select {
 		case <-accepted:
 		case <-time.After(5 * time.Second):
 			t.Fatal("L1NK did not dial back")
 		}
+	}
+	link := func() {
+		t.Helper()
+		open()
+		answered()
+		closes <- struct{}{}
 	}
 	txKeys := func() int {
 		deadline := time.Now().Add(5 * time.Second)
@@ -136,6 +150,20 @@ func TestControlLink(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 		t.Fatal("tx key unchanged after the peer linked again")
+	})
+
+	t.Run("LinksAgainWhileOpen", func(t *testing.T) {
+		open()
+		answered()
+		open()
+		select {
+		case <-accepted:
+			t.Fatal("L1NK dialed back twice at once")
+		case <-time.After(50 * time.Millisecond):
+		}
+		closes <- struct{}{}
+		answered()
+		closes <- struct{}{}
 	})
 
 	t.Run("Separate", func(t *testing.T) {
