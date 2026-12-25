@@ -9,7 +9,7 @@ tool (
 )
 
 require (
-	github.com/DEADBA5E/CDB v0.2.0
+	github.com/DEADBA5E/CDB v0.4.0
 	github.com/DEADBA5E/DEADBEA7 v0.0.0-20261130221625-df4a2dd54c28
 	github.com/cockroachdb/errors v1.14.0
 	github.com/grandcat/zeroconf v1.0.0
@@ -55,11 +55,12 @@ require (
 	github.com/tailscale/hujson v0.0.0-20261128205455-cb690bbf4833 // indirect
 	github.com/yuin/goldmark v1.8.7 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
+	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261130183617-828f6ef09496 // indirect
 	google.golang.org/grpc/cmd/protoc-gen-go-grpc v1.6.2 // indirect
 	modernc.org/libc v1.80.1 // indirect
