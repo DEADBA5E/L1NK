@@ -1,0 +1,30 @@
+{
+  "base": "bc53e4366d9dc835d89fa39741f1d7e8f67c05b0",
+  "commit": "3c1d2250dd1a49801b8b1664b01051b5bef791ae",
+  "cost_usd": 0.325998,
+  "findings": [
+    {
+      "file": "internal/command/command_test.go",
+      "line": 84,
+      "message": "No test opens a DEADCA7 or deadcatalog library, the change's headline feature: TestOpen and the cdbsource tests only use libraries made with cdb.Open. A regression in source detection, in cdbsource's raw SQL (analyses, analysis_files, artwork_files), or in the promise that the library is never changed would go unnoticed. Add a fixture that is opened through tool.open and read for tracks, cues and artwork, and check that the file is unchanged.",
+      "severity": "advice"
+    },
+    {
+      "file": "internal/command/serve.go",
+      "line": 77,
+      "message": "The commit says l1nk now opens DEADCA7 and deadcatalog libraries directly, but the SRC list still offers only \"a music folder or a .cdb library\", and the README, which says `l1nk serve -h` lists every source, doesn't mention them either. Users can't discover the feature or learn which path to pass; add it to the help (and contract/cli.txt).",
+      "severity": "advice"
+    },
+    {
+      "file": "cdbsource/cdbsource.go",
+      "line": 38,
+      "message": "Libraries written with CDB 0.1 to 0.3 now stop opening, but no test covers that failure, and l1nk only wraps whatever cdb.OpenQuick returns. Add a test that opens an old-version library and checks that the error tells the user to import the music into a new library, since existing users will hit this on upgrade.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-6 claude-haiku-5-5",
+  "summary": "Upgrades CDB from v0.2.0 to v0.4.0 so l1nk can open DEADCA7 and deadcatalog libraries, and drops support for libraries written by CDB 0.1 to 0.3. I found no definite bug, but I reviewed statically: I ran no tests and could not read the CDB module source, so the new library support and the raw SQL's fit with the new schema are unconfirmed.",
+  "tree": "fae352f768960fb811ccaa61c3d4c4b6ff2702be",
+  "version": 1
+}
