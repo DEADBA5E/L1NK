@@ -145,7 +145,7 @@ func (c *Client) Menu(typ uint16, args ...uint32) ([]Message, error) {
 	return c.Render(rmst, avail[0].Arg(1))
 }
 
-// ! Page asks for up to limit rows of the menu opened last, from the row at offset, and returns
+// ! Page asks for up to limit rows of the menu opened last for rmst, from the row at offset, and returns
 // ! them with the header before and the footer after.
 func (c *Client) Page(rmst, offset, limit, total uint32) ([]Message, error) {
 	return c.exchange(Message{Args: numbers([]uint32{rmst, offset, limit, 0, total, 0x0c, 1, 0}), TxID: c.next(), Type: TypeRender}, -1)

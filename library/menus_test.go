@@ -1,8 +1,10 @@
 package library
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"net"
 	"slices"
@@ -16,9 +18,13 @@ import (
 
 type shelf struct {
 	fake
+	bankCues   map[uint32][]masterdb.BankCue
+	banks      []masterdb.HotCueBank
 	categories []masterdb.Category
 	entries    map[uint32][]masterdb.Entry
+	histories  []masterdb.History
 	history    map[uint32][]masterdb.Entry
+	matches    map[uint32][]uint32
 	playlists  []masterdb.Playlist
 }
 
@@ -35,6 +41,12 @@ func (s shelf) All(table string) ([]masterdb.Named, error) {
 
 func (s shelf) Categories() ([]masterdb.Category, error) { return s.categories, nil }
 
+func (s shelf) BankCues(id uint32) ([]masterdb.BankCue, error) { return s.bankCues[id], nil }
+
+func (s shelf) Histories() ([]masterdb.History, error) { return s.histories, nil }
+
+func (s shelf) HotCueBanks() ([]masterdb.HotCueBank, error) { return s.banks, nil }
+
 func (shelf) Colors() ([]masterdb.Color, error) { return masterdb.DefaultColors, nil }
 
 func (s shelf) Entries(id uint32) ([]masterdb.Entry, error) { return slices.Clone(s.entries[id]), nil }
@@ -43,9 +55,12 @@ func (s shelf) HistoryEntries(id uint32) ([]masterdb.Entry, error) {
 	return slices.Clone(s.history[id]), nil
 }
 
+func (s shelf) Matches(id uint32) ([]uint32, error) { return s.matches[id], nil }
+
 func (s shelf) Playlists() ([]masterdb.Playlist, error) { return s.playlists, nil }
 
 const (
+	bankSet     = 90
 	bigRows     = 150
 	entrySet    = 60
 	folderSet   = 50
@@ -63,6 +78,13 @@ func smallShelf() shelf {
 	ours, yours := names(41, "Ours"), names(42, "Yours")
 	am, c, dm, em, g := names(51, "Am"), names(52, "C"), names(53, "Dm"), names(54, "Em"), names(55, "G")
 	return shelf{
+		bankCues: map[uint32][]masterdb.BankCue{bankSet: {
+			{Cue: masterdb.Cue{ContentID: 2, InMsec: 500, OutMsec: -1}, TrackNo: 1}, {Cue: masterdb.Cue{ContentID: 1, OutMsec: -1}, TrackNo: 2},
+			{Cue: masterdb.Cue{ContentID: 4, OutMsec: -1}, TrackNo: 3}, {Cue: masterdb.Cue{ContentID: 1, InMsec: 900, OutMsec: 1000}, TrackNo: 4},
+		}},
+		banks: []masterdb.HotCueBank{
+			{Attribute: masterdb.AttributeFolder, ID: 91, Name: "Gigs", Seq: 2}, {ID: bankSet, Name: "Drops", Seq: 1}, {ID: 92, Name: "NYE", ParentID: 91, Seq: 1},
+		},
 		categories: masterdb.DefaultCategories,
 		entries: map[uint32][]masterdb.Entry{entrySet: {
 			{ContentID: 9, TrackNo: 3}, {ContentID: 1, TrackNo: 1}, {ContentID: 2, TrackNo: 2}, {ContentID: unknownItem, TrackNo: 4}, {ContentID: 1, TrackNo: 5},
@@ -77,6 +99,9 @@ func smallShelf() shelf {
 			{Album: dusk, Artist: zed, BPM: 12000, BitRate: 320, CreatedAt: "6", FolderPath: "/m/b.mp3", Genre: house, ID: 9, Key: g, Length: 61, Rating: 2, Title: "Same", TrackNo: 1},
 			{Album: beta, Artist: abba, BPM: 12000, BitRate: 320, CreatedAt: "7", FolderPath: "/m/a.mp3", Genre: house, ID: 10, Key: g, Length: 62, Rating: 2, Title: "Same", TrackNo: 2},
 		}},
+		histories: []masterdb.History{
+			{Attribute: 1, ID: 81, Name: "2026"}, {ID: 82, Name: "HISTORY 2026-08-06", ParentID: 81}, {ID: historySet, Name: "HISTORY 2026-07-29", ParentID: 81},
+		},
 		history: map[uint32][]masterdb.Entry{historySet: {{ContentID: 4, TrackNo: 2}, {ContentID: 6, TrackNo: 1}}},
 		playlists: []masterdb.Playlist{
 			{Attribute: masterdb.AttributePlaylist, ID: entrySet, Name: "Set", ParentID: masterdb.RootID, Seq: 1},
@@ -85,6 +110,38 @@ func smallShelf() shelf {
 			{Attribute: masterdb.AttributePlaylist, ID: 51, Name: "NYE", ParentID: folderSet, Seq: 1},
 		},
 	}
+}
+
+const (
+	credited = 5
+	house    = 31
+	origin   = 71
+	ours     = 41
+	rex      = 61
+	techno   = 32
+	yours    = 42
+)
+
+// ! creditShelf has two artists and one unknown on two albums and one unknown, all with one genre, label, remixer and
+// ! original artist, and a track that shares none of them.
+func creditShelf() shelf {
+	abba, zed, beta, dawn := names(11, "Abba"), names(14, "Zed"), names(21, "Beta"), names(22, "Dawn")
+	day := func(year int, month time.Month, day int) time.Time {
+		return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	}
+	s := shelf{fake: fake{tracks: []masterdb.Track{
+		{Album: beta, Artist: abba, BPM: 12000, BitRate: 320, ColorID: 2, DateCreated: day(2026, 7, 29), ID: 1, Length: 185, Rating: 3, ReleaseYear: 2019, Title: "C one", TrackNo: 2},
+		{Album: dawn, Artist: abba, BPM: 12049, BitRate: 256, ColorID: 2, DateCreated: day(2026, 7, 5), ID: 2, Length: 239, Rating: 5, ReleaseYear: 2010, Title: "B two", TrackNo: 1},
+		{Artist: abba, BPM: 12050, BitRate: 320, DateCreated: day(2026, 11, 29), ID: 3, Length: 240, Rating: 3, ReleaseYear: 2010, Title: "A three"},
+		{Album: beta, Artist: zed, BPM: 11280, BitRate: 320, DateCreated: day(2025, 7, 29), ID: 4, Length: 59, ReleaseYear: 2009, Title: "D four", TrackNo: 1},
+		{Album: beta, BPM: 12720, DateCreated: day(2025, 1, 1), ID: 5, Title: "E five", TrackNo: 3},
+		{Album: dawn, Artist: zed, BPM: 12721, Genre: names(techno, "Techno"), ID: 6, Label: names(yours, "Yours"), Title: "F six", TrackNo: 4},
+	}}, matches: map[uint32][]uint32{1: {6, 2, unknownItem}}}
+	for i := range s.tracks[:credited] {
+		t := &s.tracks[i]
+		t.Genre, t.Label, t.OriginalArtist, t.Remixer = names(house, "House"), names(ours, "Ours"), names(origin, "Origin"), names(rex, "Rex")
+	}
+	return s
 }
 
 func numbered(kind string, i int) string { return fmt.Sprintf("%s %03d", kind, i) }
@@ -102,7 +159,7 @@ func bigShelf() shelf {
 		s.tracks = append(s.tracks, masterdb.Track{
 			Album: names(2000+id, numbered("Album", i)), Artist: names(1000+id, numbered("Artist", i)), BPM: i * 100, BitRate: i,
 			CreatedAt: numbered("", i), FolderPath: "/m/" + numbered("File", i), Genre: names(3000+id, numbered("Genre", i)), ID: id,
-			Key: names(1, keyNames[(i-1)%24+1]), Label: names(4000+id, numbered("Label", i)), Length: i * 60, ReleaseYear: i * 10, Title: numbered("Track", i), TrackNo: i,
+			Key: names(1, keyNames[(i-1)%24+1]), Label: names(4000+id, numbered("Label", i)), Length: i * 60, OriginalArtist: names(origin, "Origin"), ReleaseYear: i * 10, Remixer: names(6000+id, numbered("Remixer", i)), Title: numbered("Track", i), TrackNo: i,
 		})
 		entry := masterdb.Entry{ContentID: id, TrackNo: i}
 		s.entries[entrySet], s.history[historySet] = append(s.entries[entrySet], entry), append(s.history[historySet], entry)
@@ -204,7 +261,8 @@ func ids(items []dbserver.Message) []uint32 {
 }
 
 func TestMenus(t *testing.T) {
-	small, big := dialShelf(t, smallShelf()), dialShelf(t, bigShelf())
+	const all = "￺ALL￻"
+	small, big, credits := dialShelf(t, smallShelf()), dialShelf(t, bigShelf()), dialShelf(t, creditShelf())
 	listed := map[uint16]bool{}
 	list := func(t *testing.T, c *dbserver.Client, req dbserver.Message) []dbserver.Message {
 		t.Helper()
@@ -226,9 +284,9 @@ func TestMenus(t *testing.T) {
 			{name: "album", req: ask(0x1003, 0), want: []string{"Beta", "Dawn", "Dusk"}},
 			{name: "album-tracks", req: ask(0x1103, 0, 21), want: []string{"alpha", "Same", "#1 Crush"}},
 			{name: "artist", req: ask(0x1002, 0), want: []string{"Abba", "Moby", "Zed", "10cc"}},
-			{name: "artist-albums", req: ask(0x1102, 0, 14), want: []string{"Dawn", "Dusk"}},
-			{name: "artist-albums-and-unknown", req: ask(0x1102, 0, 12), want: []string{"Beta", "UNKNOWN"}},
-			{name: "artist-all-tracks", req: ask(0x1202, 0, 14, allAlbums), want: []string{"Alpha", "Same", "Bravo"}},
+			{name: "artist-albums", req: ask(0x1102, 0, 14), want: []string{all, "Dawn", "Dusk"}},
+			{name: "artist-albums-and-unknown", req: ask(0x1102, 0, 12), want: []string{all, "Unknown", "Beta"}},
+			{name: "artist-all-tracks", req: ask(0x1202, 0, 14, every), want: []string{"Alpha", "Bravo", "Same"}},
 			{name: "artist-album-tracks", req: ask(0x1202, 0, 14, 22), want: []string{"Alpha", "Bravo"}},
 			{name: "artist-unknown-album-tracks", req: ask(0x1202, 0, 12, 0), want: []string{"9 Lives"}},
 			{name: "bitrate", req: ask(0x1011, 0), want: []string{"1411", "320", "256", "128", "0"}},
@@ -237,9 +295,13 @@ func TestMenus(t *testing.T) {
 			{name: "file-name", req: ask(0x1013, 0), want: []string{"a.mp3", "b.mp3", "c.mp3", "D.mp3", "e.flac", "f.mp3", "1.mp3"}},
 			{name: "folder", req: ask(0x1105, 0, folderSet, 1), want: []string{"NYE"}},
 			{name: "genre", req: ask(0x1001, 0), want: []string{"House", "Techno"}},
-			{name: "genre-artists", req: ask(0x1101, 0, 31), want: []string{"Abba", "Zed"}},
-			{name: "history", req: ask(0x1012, 0), want: []string{}},
+			{name: "genre-artists", req: ask(0x1101, 0, 31), want: []string{all, "Abba", "Zed"}},
+			{name: "history", req: ask(0x1012, 0), want: []string{"HISTORY 2026-08-06", "HISTORY 2026-07-29"}},
 			{name: "history-tracks", req: ask(0x1112, 0, historySet), want: []string{"#1 Crush", "9 Lives"}},
+			{name: "hot-cue-banks", req: ask(0x2001, 0, 1, 0), want: []string{"Gigs", "Drops"}},
+			{name: "hot-cue-bank-folder", req: ask(0x2001, 91, 1, 0), want: []string{"NYE"}},
+			{name: "hot-cue-bank-tracks", req: ask(0x2001, bankSet, 0, 8), want: []string{"alpha", "Bravo", "9 Lives", "Bravo"}},
+			{name: "hot-cue-bank-tracks-at-least-3", req: ask(0x2001, bankSet, 0, 0), want: []string{"alpha", "Bravo", "9 Lives"}},
 			{name: "key", req: ask(0x1014, 0), want: []string{"Dm", "Am", "C", "Em", "G"}},
 			{name: "key-distances", req: ask(0x1114, 0, 15), want: []string{"Am", "Am, C", "Am, C, Dm, Em"}},
 			{name: "key-distances-no-key", req: ask(0x1114, 0, 0), want: []string{}},
@@ -262,6 +324,59 @@ func TestMenus(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				if got := texts(list(t, small, tc.req)); !slices.Equal(got, tc.want) {
+					t.Fatalf("rows\n got %q\nwant %q", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("Within", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			req  dbserver.Message
+			want []string
+		}{
+			{name: "bitrate-tracks", req: ask(0x1111, 0, 320), want: []string{"A three", "C one", "D four"}},
+			{name: "bpm-ranges", req: ask(0x1106, 0, 12000), want: []string{"0", "1", "2", "3", "4", "5", "6"}},
+			{name: "bpm-tracks", req: ask(0x1206, 0, 12000, 0), want: []string{"B two", "C one"}},
+			{name: "bpm-tracks-within-6", req: ask(0x1206, 0, 12000, 6), want: []string{"A three", "B two", "C one", "D four", "E five"}},
+			{name: "color-tracks", req: ask(0x110d, 0, 2), want: []string{"B two", "C one"}},
+			{name: "date-days", req: ask(0x1908, 0, 2026, 7), want: []string{all, "5", "29"}},
+			{name: "date-days-every-month", req: ask(0x1908, 0, 2026, every), want: []string{all}},
+			{name: "date-months", req: ask(0x1808, 0, 2026), want: []string{"11", "7"}},
+			{name: "date-tracks", req: ask(0x1a08, 0, 2026, 7, 29), want: []string{"C one"}},
+			{name: "date-tracks-every-day", req: ask(0x1a08, 0, 2026, 7, every), want: []string{"B two", "C one"}},
+			{name: "date-years", req: ask(0x1708, 0), want: []string{"2026", "2025"}},
+			{name: "genre-albums", req: ask(0x1201, 0, house, 11), want: []string{all, "Unknown", "Beta", "Dawn"}},
+			{name: "genre-albums-every-artist", req: ask(0x1201, 0, house, every), want: []string{all, "Unknown", "Beta", "Dawn"}},
+			{name: "genre-albums-unknown-artist", req: ask(0x1201, 0, house, 0), want: []string{"Beta"}},
+			{name: "genre-artists", req: ask(0x1101, 0, house), want: []string{all, "Unknown", "Abba", "Zed"}},
+			{name: "genre-artists-one", req: ask(0x1101, 0, techno), want: []string{"Zed"}},
+			{name: "genre-tracks", req: ask(0x1301, 0, house, every, every), want: []string{"A three", "B two", "C one", "D four", "E five"}},
+			{name: "genre-tracks-album", req: ask(0x1301, 0, house, every, 21), want: []string{"C one", "D four", "E five"}},
+			{name: "genre-tracks-artist", req: ask(0x1301, 0, house, 11, every), want: []string{"A three", "B two", "C one"}},
+			{name: "genre-tracks-artist-album", req: ask(0x1301, 0, house, 11, 21), want: []string{"C one"}},
+			{name: "genre-tracks-unknown", req: ask(0x1301, 0, house, 11, 0), want: []string{"A three"}},
+			{name: "label-albums", req: ask(0x120a, 0, ours, 14), want: []string{"Beta"}},
+			{name: "label-artists", req: ask(0x110a, 0, ours), want: []string{all, "Unknown", "Abba", "Zed"}},
+			{name: "label-tracks", req: ask(0x130a, 0, ours, every, 21), want: []string{"C one", "D four", "E five"}},
+			{name: "matching", req: ask(0x1017, 0, 1), want: []string{"B two", "F six"}},
+			{name: "matching-none", req: ask(0x1017, 0, 2), want: []string{}},
+			{name: "original-artist", req: ask(0x1302, 0), want: []string{"Origin"}},
+			{name: "original-artist-albums", req: ask(0x1402, 0, origin), want: []string{all, "Unknown", "Beta", "Dawn"}},
+			{name: "original-artist-tracks", req: ask(0x1502, 0, origin, 21), want: []string{"D four", "C one", "E five"}},
+			{name: "rating-tracks", req: ask(0x1107, 0, 3), want: []string{"A three", "C one"}},
+			{name: "remixer", req: ask(0x1602, 0), want: []string{"Rex"}},
+			{name: "remixer-albums", req: ask(0x1702, 0, rex), want: []string{all, "Unknown", "Beta", "Dawn"}},
+			{name: "remixer-tracks", req: ask(0x1802, 0, rex, every), want: []string{"A three", "B two", "C one", "D four", "E five"}},
+			{name: "time-tracks", req: ask(0x1110, 0, 3), want: []string{"B two", "C one"}},
+			{name: "year-tracks", req: ask(0x1208, 0, 2010, 2019), want: []string{"C one"}},
+			{name: "year-tracks-every-year", req: ask(0x1208, 0, 2010, every), want: []string{"A three", "B two", "C one"}},
+			{name: "years", req: ask(0x1108, 0, 2010), want: []string{all, "2019", "2010"}},
+			{name: "years-one", req: ask(0x1108, 0, 2000), want: []string{"2009"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				if got := texts(list(t, credits, tc.req)); !slices.Equal(got, tc.want) {
 					t.Fatalf("rows\n got %q\nwant %q", got, tc.want)
 				}
 			})
@@ -314,7 +429,8 @@ func TestMenus(t *testing.T) {
 		}{
 			{name: "album", req: ask(0x1003, 0), want: dbserver.Item{Artwork: 21, ID: 21, Label: "Beta", Type: 0x02}},
 			{name: "album-track", req: ask(0x1103, 0, 22), row: 1, want: with(bravo, func(it *dbserver.Item) { it.Position = 2 })},
-			{name: "album-unknown", req: ask(0x1102, 0, 12), row: 1, want: dbserver.Item{Label: "UNKNOWN", Type: 0x02}},
+			{name: "album-all", req: ask(0x1102, 0, 12), want: dbserver.Item{ID: every, Label: "￺ALL￻", Type: 0xa0}},
+			{name: "album-unknown", req: ask(0x1102, 0, 12), row: 1, want: dbserver.Item{Label: "Unknown", Type: 0x02}},
 			{name: "artist", req: ask(0x1002, 0), row: 1, want: dbserver.Item{ID: 12, Label: "Moby", Type: 0x07}},
 			{name: "bitrate", req: ask(0x1011, 0), want: dbserver.Item{ID: 1411, Type: 0x10}},
 			{name: "bpm", req: ask(0x1006, 0), row: 3, want: dbserver.Item{ID: 12700, Type: 0x0d}},
@@ -322,6 +438,12 @@ func TestMenus(t *testing.T) {
 			{name: "file-name", req: ask(0x1013, 0), row: 5, want: with(bravo, func(it *dbserver.Item) { it.Flags, it.Label = 0, "f.mp3" })},
 			{name: "folder", req: ask(0x1105, 0, 0, 1), want: dbserver.Item{ID: folderSet, Label: "Gigs", Position: 3, Type: 0x01}},
 			{name: "genre", req: ask(0x1001, 0), want: dbserver.Item{ID: 31, Label: "House", Type: 0x06}},
+			{name: "history", req: ask(0x1012, 0), want: dbserver.Item{ID: 82, Label: "HISTORY 2026-08-06", Type: 0x24}},
+			{name: "hot-cue-bank", req: ask(0x2001, 0, 1, 0), row: 1, want: dbserver.Item{ID: bankSet, Label: "Drops", Label2: "b", Position: 1, Type: 0x2b}},
+			{name: "hot-cue-bank-folder", req: ask(0x2001, 0, 1, 0), want: dbserver.Item{ID: 91, Label: "Gigs", Label2: "a", Position: 2, Type: 0x2b}},
+			{name: "hot-cue-bank-track", req: ask(0x2001, bankSet, 0, 8), row: 1, want: with(bravo, func(it *dbserver.Item) {
+				it.Flags, it.Label2, it.Number, it.Position, it.Type = 0, "Zed", 14, 2, 0x704
+			})},
 			{name: "history-track", req: ask(0x1112, 0, historySet), row: 1, want: dbserver.Item{Artwork: 4, Flags: sortedFlag, ID: 4, Label: "9 Lives", Label3: "Am", Number2: 15, Number3: 51, Number4: 17400, Position: 2, Type: itemTitle, Unknown: 0x100}},
 			{name: "key", req: ask(0x1014, 0), row: 1, want: dbserver.Item{ID: 15, Label: "Am", Type: 0x0f}},
 			{name: "key-distance", req: ask(0x1114, 0, 15), row: 1, want: dbserver.Item{ID: 15, Label: "Am, C", Number: 1, Type: 0x0f}},
@@ -337,10 +459,59 @@ func TestMenus(t *testing.T) {
 			{name: "track-sorted", req: ask(0x1004, sortBPM), row: 6, want: bravo},
 			{name: "track-untagged", req: ask(0x1004, 0), row: 7, want: dbserver.Item{Artwork: 5, ID: 5, Label: "Élan", Type: itemTitle, Unknown: 0x100}},
 			{name: "year", req: ask(0x1008, 0), want: dbserver.Item{ID: 2010, Type: 0x11}},
+			{name: "year-of-decade", req: ask(0x1108, 0, 1990), row: 1, want: dbserver.Item{ID: 1999, Type: 0x11}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				if got, want := fmt.Sprint(list(t, small, tc.req)[tc.row].Args), row(tc.want); got != want {
 					t.Fatalf("row %d\n got %s\nwant %s", tc.row, got, want)
+				}
+			})
+		}
+	})
+
+	t.Run("Numbered", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			req  dbserver.Message
+			want []uint32
+		}{
+			{name: "artist-album", req: ask(0x1202, 0, 11, 21), want: []uint32{2}},
+			{name: "artist-every-album", req: ask(0x1202, 0, 11, every), want: []uint32{0, 0, 0}},
+			{name: "genre-artist-every-album", req: ask(0x1301, 0, house, 11, every), want: []uint32{0, 1, 2}},
+			{name: "genre-every-artist", req: ask(0x1301, 0, house, every, 21), want: []uint32{0, 0, 0}},
+			{name: "sorted-by-bpm", req: ask(0x1103, sortBPM, 21), want: []uint32{1, 2, 3}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var got []uint32
+				for _, m := range list(t, credits, tc.req) {
+					got = append(got, m.Arg(9))
+				}
+				if !slices.Equal(got, tc.want) {
+					t.Fatalf("track numbers %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("Offset", func(t *testing.T) {
+		for _, tc := range []struct {
+			id   uint32
+			menu dbserver.Message
+			name string
+			want uint32
+		}{
+			{id: 1014, menu: ask(0x1002, 0), name: "listed", want: 13},
+			{id: 1014, menu: searchFor("ZZZZ"), name: "listed-before-an-empty-search", want: 0xffffffff},
+			{id: unknownItem, menu: ask(0x1002, 0), name: "missing", want: 0xffffffff},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				openMenu(t, big, ask(0x1002, 0))
+				openMenu(t, big, tc.menu)
+				other := ask(0x1003, 0)
+				other.Args[0] = dbserver.Number(dbserver.Rmst(1, 2, 4, 1))
+				openMenu(t, big, other)
+				if got := openMenu(t, big, ask(dbserver.TypeOffset, tc.id, 0, 1)); got != tc.want {
+					t.Fatalf("row %d, want %d", got, tc.want)
 				}
 			})
 		}
@@ -391,6 +562,15 @@ func TestMenus(t *testing.T) {
 			{name: "history-tracks", req: ask(0x1112, 0, historySet), total: bigRows, want: rising("Track")},
 			{name: "key", req: ask(0x1014, 0), total: 24, want: func(i int) string { return keyNames[i+1] }},
 			{name: "label", req: ask(0x100a, 0), total: bigRows, want: rising("Label")},
+			{name: "original-artist-albums", req: ask(0x1402, 0, origin), total: bigRows + 1, want: func(i int) string {
+				if i == 0 {
+					return all
+				}
+				return numbered("Album", i)
+			}},
+			{name: "original-artist-tracks", req: ask(0x1502, 0, origin, every), total: bigRows, want: rising("Track")},
+			{name: "rating-tracks", req: ask(0x1107, 0, 0), total: bigRows, want: rising("Track")},
+			{name: "remixer", req: ask(0x1602, 0), total: bigRows, want: rising("Remixer")},
 			{name: "playlist-smart", req: ask(0x1105, 0, smartSet, 0), total: bigRows, want: rising("Track")},
 			{name: "playlist-tracks", req: ask(0x1105, 0, entrySet, 0), total: bigRows, want: rising("Track")},
 			{name: "playlist-tracks-by-bpm", req: ask(0x1105, sortBPM, entrySet, 0), total: bigRows, want: rising("Track")},
@@ -447,6 +627,37 @@ func TestMenus(t *testing.T) {
 				page(t, big, 100, 16, total)
 				if got := texts(page(t, big, tc.offset, tc.limit, total)); !slices.Equal(got, tc.want) {
 					t.Fatalf("rows %q, want %q", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("BankCues", func(t *testing.T) {
+		for _, tc := range []struct {
+			bank   uint32
+			name   string
+			slots  []byte
+			status uint32
+		}{
+			{bank: bankSet, name: "cues", slots: []byte{1, 2, 3, 4}},
+			{bank: unknownItem, name: "none", status: 1},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				req := ask(0x2301, tc.bank, 8)
+				msgs, err := small.Request(req.Type, req.Args...)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := msgs[0]
+				if r.Type != 0x4e02 || r.Arg(1) != tc.status || r.Arg(4) != uint32(len(tc.slots)) {
+					t.Fatalf("answered with %+v", r)
+				}
+				var slots []byte
+				for b := r.Args[3].Blob; len(b) > 0; b = b[binary.LittleEndian.Uint32(b):] {
+					slots = append(slots, b[4])
+				}
+				if !bytes.Equal(slots, tc.slots) {
+					t.Fatalf("slots %v, want %v", slots, tc.slots)
 				}
 			})
 		}

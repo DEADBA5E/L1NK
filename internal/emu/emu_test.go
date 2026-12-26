@@ -3,7 +3,7 @@
 package emu_test
 
 import (
-	"encoding/json"
+	"cmp"
 	"flag"
 	"fmt"
 	"os"
@@ -15,8 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DEADBA5E/L1NK/catalog"
 	"github.com/DEADBA5E/L1NK/internal/emu"
+	"github.com/DEADBA5E/L1NK/masterdb"
+	"github.com/DEADBA5E/L1NK/masterdb/masterdbtest"
 )
 
 var checkout = flag.String("emu", "", "run the player tests in this cdj-nxs2-qemu checkout")
@@ -28,44 +29,52 @@ const (
 
 func numbered(kind string, i int) string { return fmt.Sprintf("%s %03d", kind, i) }
 
+// ! library is a rekordbox collection whose tracks each have their own artist and album, but share the rest, so
+// ! every other category has a single row that leads to all of them.
 func library(t *testing.T) string {
 	t.Helper()
 	keys := []string{"Am", "C", "Em", "G"}
-	index := struct {
-		Playlists []catalog.Playlist `json:"playlists"`
-		Tracks    []catalog.Track    `json:"tracks"`
-	}{}
-	set := catalog.Playlist{ID: 1000, Name: numbered("Playlist", 1)}
+	add := []string{
+		`INSERT INTO djmdGenre (ID, Name) VALUES ('1', 'House')`,
+		`INSERT INTO djmdLabel (ID, Name) VALUES ('1', 'Ours')`,
+		`INSERT INTO djmdArtist (ID, Name) VALUES ('1001', 'Origin'), ('1002', 'Remixer')`,
+	}
+	for i, k := range keys {
+		add = append(add, fmt.Sprintf(`INSERT INTO djmdKey (ID, ScaleName) VALUES ('%d', '%s')`, i+1, k))
+	}
+	for i, c := range masterdb.DefaultColors {
+		add = append(add, fmt.Sprintf(`INSERT INTO djmdColor (ID, Commnt, SortKey) VALUES ('%d', '%s', %d)`, c.ID, c.Comment, i+1))
+	}
+	for _, c := range masterdb.DefaultCategories {
+		add = append(add, fmt.Sprintf(`INSERT INTO djmdMenuItems (ID, Class, Name) VALUES ('%d', %d, '%s')`, c.ID, c.Class, c.Name),
+			fmt.Sprintf(`INSERT INTO djmdCategory (ID, MenuItemID, Seq, Disable) VALUES ('%[1]d', '%[1]d', %[2]d, 0)`, c.ID, c.Seq))
+	}
 	for i := 1; i <= tracks; i++ {
-		id := uint32(i)
-		index.Tracks = append(index.Tracks, catalog.Track{
-			Album: numbered("Album", i), Artist: numbered("Artist", i), Audio: "audio.mp3", BPM: 9000 + (tracks-i)*100, BitRate: 320, FileType: 1,
-			ID: id, Key: keys[i%len(keys)], Length: 60 + i, Remote: numbered("", i), Title: numbered("Track", i), Year: 1990 + i,
-		})
-		set.Tracks = append([]uint32{id}, set.Tracks...)
+		add = append(add,
+			fmt.Sprintf(`INSERT INTO djmdArtist (ID, Name) VALUES ('%d', '%s')`, i, numbered("Artist", i)),
+			fmt.Sprintf(`INSERT INTO djmdAlbum (ID, Name) VALUES ('%d', '%s')`, i, numbered("Album", i)),
+			fmt.Sprintf(`INSERT INTO djmdPlaylist (ID, Seq, Name, Attribute, ParentID) VALUES ('%d', %d, '%s', 0, 'root')`, 1000+i, i, numbered("Playlist", i)),
+			fmt.Sprintf(`INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, TrackNo) VALUES ('%d', '1001', '%d', %d)`, i, i, tracks+1-i),
+			fmt.Sprintf(`INSERT INTO djmdContent (ID, FolderPath, Title, ArtistID, AlbumID, GenreID, BPM, Length, BitRate, Commnt, Rating, ReleaseYear, RemixerID,
+				LabelID, OrgArtistID, KeyID, ColorID, ImagePath, AnalysisDataPath, FileSize, SampleRate, DateCreated, created_at, FileType, TrackNo)
+				VALUES ('%[1]d', '/music/%[2]s.mp3', '%[2]s', '%[1]d', '%[1]d', '1', %[3]d, %[4]d, 320, '', 3, %[5]d, '1002', '1', '1001', '%[6]d', '1', '', '', 1, 44100, '', '2026-07-29 12:00:00.000 +00:00', 1, 1)`,
+				i, numbered("Track", i), 9000+(tracks-i)*100, 180+i, 2010+i%2, i%len(keys)+1))
 	}
-	index.Playlists = append(index.Playlists, set)
-	for i := 2; i <= tracks; i++ {
-		index.Playlists = append(index.Playlists, catalog.Playlist{ID: 1000 + uint32(i), Name: numbered("Playlist", i), Tracks: []uint32{uint32(i)}})
-	}
-	b, err := json.Marshal(index)
-	if err != nil {
-		t.Fatal(err)
-	}
+	add = append(add,
+		`INSERT INTO djmdHistory (ID, Seq, Name, Attribute, ParentID, created_at) VALUES ('1', 1, 'HISTORY A', 0, 'root', '2026-07-29'), ('2', 1, 'HISTORY B', 0, 'root', '2026-08-06')`,
+		`INSERT INTO djmdSongHistory (ID, HistoryID, ContentID, TrackNo) VALUES ('1', '2', '7', 1)`,
+		`INSERT INTO djmdHotCueBanklist (ID, Seq, Name, Attribute, ParentID) VALUES ('1', 1, 'Drops', 0, 'root')`,
+		`INSERT INTO djmdSongHotCueBanklist (ID, HotCueBanklistID, ContentID, TrackNo, InMsec) VALUES ('1', '1', '8', 1, 1000)`,
+	)
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "anlz"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "index.json"), b, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	masterdbtest.Create(t, dir, masterdb.Key, masterdbtest.Rounds, add...)
 	return dir
 }
 
 func stick(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if out, err := exec.Command("tar", "xzf", filepath.Join("..", "..", "export", "testdata", "export.tar.gz"), "-C", dir).CombinedOutput(); err != nil {
+	if out, err := exec.Command("tar", "xzf", filepath.Join("testdata", "stick.tar.gz"), "-C", dir).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	return dir
@@ -136,6 +145,62 @@ func decks(t *testing.T) func(*testing.T, emu.Target) *emu.Deck {
 }
 
 func row(kind string) *regexp.Regexp { return regexp.MustCompile(kind + ` \d{3}`) }
+
+func ordered(rank func(i int) int) []string {
+	numbers := make([]int, tracks)
+	for i := range numbers {
+		numbers[i] = i + 1
+	}
+	slices.SortFunc(numbers, func(a, b int) int { return cmp.Compare(rank(a), rank(b)) })
+	out := make([]string, tracks)
+	for i, n := range numbers {
+		out[i] = numbered("Track", n)
+	}
+	return out
+}
+
+type step struct{ log, shows, tap string }
+
+// ! drills open one row after another in every category that leads to more than tracks. Each row of a menu but the
+// ! first is only right if its request carried the rows chosen before it.
+var drills = []struct {
+	category string
+	steps    []step
+}{
+	{category: "BPM", steps: []step{
+		{log: "1006 ", shows: "91"}, {log: "1106 ", shows: "6%", tap: "91"}, {log: "1206 ", shows: "Track 059", tap: "0%"},
+	}},
+	{category: "GENRE", steps: []step{
+		{log: "1001 ", shows: "House"}, {log: "1101 ", shows: "Artist 002", tap: "House"},
+		{log: "1201 ", shows: "Album 002", tap: "Artist 002"}, {log: "1301 ", shows: "Track 002", tap: "Album 002"},
+	}},
+	{category: "RATING", steps: []step{{log: "1107 ", shows: "Track 001"}}},
+	{category: "YEAR", steps: []step{
+		{log: "1008 ", shows: "2010s"}, {log: "1108 ", shows: "2011", tap: "2010s"}, {log: "1208 ", shows: "Track 001", tap: "2011"},
+	}},
+	{category: "REMIXER", steps: []step{
+		{log: "1602 ", shows: "Remixer"}, {log: "1702 ", shows: "Album 002", tap: "Remixer"}, {log: "1802 ", shows: "Track 002", tap: "Album 002"},
+	}},
+	{category: "LABEL", steps: []step{
+		{log: "100a ", shows: "Ours"}, {log: "110a ", shows: "Artist 002", tap: "Ours"},
+		{log: "120a ", shows: "Album 002", tap: "Artist 002"}, {log: "130a ", shows: "Track 002", tap: "Album 002"},
+	}},
+	{category: "O.ARTIST", steps: []step{
+		{log: "1302 ", shows: "Origin"}, {log: "1402 ", shows: "Album 002", tap: "Origin"}, {log: "1502 ", shows: "Track 002", tap: "Album 002"},
+	}},
+	{category: "COLOR", steps: []step{{log: "100d ", shows: "Pink"}, {log: "110d ", shows: "Track 001", tap: "Pink"}}},
+	{category: "TIME", steps: []step{{log: "1010 ", shows: "3 min"}, {log: "1110 ", shows: "Track 001", tap: "3 min"}}},
+	{category: "BITRATE", steps: []step{{log: "1011 ", shows: "320"}, {log: "1111 ", shows: "Track 001", tap: "320"}}},
+	{category: "FILE NAME", steps: []step{{log: "1013 ", shows: "Track 001.mp3"}}},
+	{category: "HOT CUE", steps: []step{{log: `2001 \w+ 0 1 0`, shows: "Drops"}, {log: `2001 \w+ 1 0 `, shows: "Track 008", tap: "Drops"}}},
+	{category: "KEY", steps: []step{
+		{log: "1014 ", shows: "Am"}, {log: "1114 ", shows: "Am, C", tap: "Am"}, {log: "1214 ", shows: "Track 001", tap: "Am, C"},
+	}},
+	{category: "DATE ADDED", steps: []step{
+		{log: "1708 ", shows: "2026"}, {log: "1808 ", shows: "7", tap: "2026"}, {log: "1908 ", shows: "29", tap: "7"}, {log: "1a08 ", shows: "Track 001", tap: "29"},
+	}},
+	{category: "HISTORY", steps: []step{{log: "1012 ", shows: "HISTORY A"}, {log: "1112 ", shows: "Track 007", tap: "HISTORY B"}}},
+}
 
 func TestPlayers(t *testing.T) {
 	if testing.Short() {
@@ -229,17 +294,52 @@ func TestPlayers(t *testing.T) {
 				d.Source(t, "L1NK")
 				d.Category(t, "TRACK")
 				d.AwaitRows(t, row("Track"), "Track 001")
-				for _, c := range []struct{ first, label, log string }{
-					{first: numbered("Track", tracks), label: "BPM", log: `^db 1004 \w+ 4$`},
-					{first: "Track 004", label: "KEY", log: `^db 1004 \w+ c$`},
-					{first: "Track 001", label: "TRACK", log: `^db 1004 \w+ [01]$`},
+				for _, c := range []struct {
+					label, log string
+					order      func(i int) int
+				}{
+					{label: "BPM", log: `^db 1004 \w+ 4$`, order: func(i int) int { return -i }},
+					{label: "KEY", log: `^db 1004 \w+ c$`, order: func(i int) int { return i%4*tracks + i }},
+					{label: "TRACK", log: `^db 1004 \w+ [01]$`, order: func(i int) int { return i }},
 				} {
 					if !slices.Contains(d.Target.Columns, c.label) {
 						continue
 					}
 					d.Column(t, c.label)
 					d.AwaitLog(t, regexp.MustCompile(c.log))
-					d.AwaitRows(t, row("Track"), c.first)
+					d.AwaitOrder(t, row("Track"), ordered(c.order), "Track 001")
+				}
+			})
+		}
+	})
+
+	t.Run("Drill", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			target emu.Target
+		}{
+			{name: "cdj-3000", target: emu.CDJ3000},
+			{name: "cdj-3000-aux", target: emu.CDJ3000Aux},
+			{name: "omnis-duo-1.23", target: emu.OmnisDuov123},
+			{name: "omnis-duo-2.00", target: emu.OmnisDuov200},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				d := deck(t, tc.target)
+				d.Source(t, "L1NK")
+				for _, c := range drills {
+					if slices.Contains(d.Target.Lacks, c.category) {
+						continue
+					}
+					d.Category(t, c.category)
+					for _, s := range c.steps {
+						if s.tap == "" {
+							d.AwaitText(t, s.shows)
+						} else {
+							d.Open(t, s.tap, s.shows)
+						}
+						d.AwaitLog(t, regexp.MustCompile(`^db `+s.log))
+					}
 				}
 			})
 		}
@@ -247,23 +347,20 @@ func TestPlayers(t *testing.T) {
 
 	t.Run("Stick", func(t *testing.T) {
 		for _, tc := range []struct {
-			category string
-			first    string
-			name     string
-			source   string
-			target   emu.Target
+			name   string
+			target emu.Target
 		}{
-			{category: "TRACK", first: "get it", name: "cdj-3000", source: "DigLab", target: emu.CDJ3000},
-			{category: "TRACK", first: "get it", name: "cdj-3000-aux", source: "DigLab", target: emu.CDJ3000Aux},
-			{category: "FOLDER", first: "mobygratis", name: "omnis-duo-1.23", source: "CDJ", target: emu.OmnisDuov123},
-			{category: "FOLDER", first: "mobygratis", name: "omnis-duo-2.00", source: "CDJ", target: emu.OmnisDuov200},
+			{name: "cdj-3000", target: emu.CDJ3000},
+			{name: "cdj-3000-aux", target: emu.CDJ3000Aux},
+			{name: "omnis-duo-1.23", target: emu.OmnisDuov123},
+			{name: "omnis-duo-2.00", target: emu.OmnisDuov200},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				d := deck(t, tc.target)
-				d.Source(t, tc.source)
-				d.Category(t, tc.category)
-				d.AwaitRows(t, regexp.MustCompile(`get it|mobygratis`), tc.first)
+				d.Source(t, "TESTSTICK")
+				d.Category(t, "TRACK")
+				d.AwaitRows(t, regexp.MustCompile(`Grid \d+`), "Grid 100")
 			})
 		}
 	})

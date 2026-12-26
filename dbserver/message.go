@@ -20,6 +20,7 @@ const (
 	TypeHeader       uint16 = 0x4001
 	TypeItem         uint16 = 0x4101
 	TypeMetadata     uint16 = 0x2002
+	TypeOffset       uint16 = 0x3100
 	TypeRender       uint16 = 0x3000
 	TypeSetup        uint16 = 0x0000
 	TypeTeardown     uint16 = 0x0100

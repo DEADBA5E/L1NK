@@ -169,7 +169,7 @@ func TestLibrary(t *testing.T) {
 				}
 			}},
 			{name: "artist-without-album", req: request(0x1102, 0x1020401, 0, 3), verify: func(t *testing.T, items []dbserver.Item) {
-				if len(items) != 1 || items[0].ID != 0 || items[0].Label != "UNKNOWN" || items[0].Type != 2 {
+				if len(items) != 1 || items[0].ID != 0 || items[0].Label != "Unknown" || items[0].Type != 2 {
 					t.Fatalf("albums %+v", items)
 				}
 			}},

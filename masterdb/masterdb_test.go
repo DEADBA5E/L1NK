@@ -2,11 +2,6 @@ package masterdb
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/sha512"
-	"database/sql"
 	"encoding/binary"
 	"os"
 	"path/filepath"
@@ -15,46 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DEADBA5E/L1NK/masterdb/masterdbtest"
 	"github.com/cockroachdb/errors"
 )
 
 const testRounds = 2
 
-var testSalt = bytes.Repeat([]byte{0x5a}, saltSize)
-
-func testCodec(t *testing.T) *codec {
-	t.Helper()
-	c, err := newCodec(Key, testSalt, testRounds)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c
-}
-
-func encrypt(c *codec, plain []byte, pgno uint32) []byte {
-	out := bytes.Clone(plain)
-	off := 0
-	if pgno == 1 {
-		off = saltSize
-		copy(out, testSalt)
-	}
-	end := pageSize - reserve
-	iv := bytes.Repeat([]byte{byte(pgno)}, aes.BlockSize)
-	cipher.NewCBCEncrypter(c.block, iv).CryptBlocks(out[off:end], plain[off:end])
-	copy(out[end:], iv)
-	m := hmac.New(sha512.New, c.hmacKey)
-	m.Write(out[off : end+aes.BlockSize])
-	m.Write(binary.LittleEndian.AppendUint32(nil, pgno))
-	copy(out[end+aes.BlockSize:], m.Sum(nil))
-	return out
-}
-
-func encryptAll(c *codec, plain []byte) []byte {
-	var out []byte
-	for i := 0; i < len(plain); i += pageSize {
-		out = append(out, encrypt(c, plain[i:i+pageSize], uint32(i/pageSize+1))...)
-	}
-	return out
+func encrypt(plain []byte, pgno uint32) []byte {
+	return masterdbtest.EncryptPage(plain, pgno, Key, testRounds)
 }
 
 func page(fill byte, first bool) []byte {
@@ -75,44 +38,6 @@ func frame(pgno, commit uint32, salt, data []byte) []byte {
 	f = append(f, salt...)
 	f = append(f, make([]byte, 8)...)
 	return append(f, data...)
-}
-
-// ! An empty SQLite database whose pages reserve the 80 bytes SQLCipher uses for the IV and MAC.
-func emptyDB() []byte {
-	p := make([]byte, pageSize)
-	copy(p, "SQLite format 3\x00")
-	binary.BigEndian.PutUint16(p[16:], pageSize)
-	p[18], p[19], p[20], p[21], p[22], p[23] = 1, 1, reserve, 64, 32, 32
-	binary.BigEndian.PutUint32(p[24:], 1)
-	binary.BigEndian.PutUint32(p[28:], 1)
-	binary.BigEndian.PutUint32(p[44:], 4)
-	binary.BigEndian.PutUint32(p[56:], 1)
-	binary.BigEndian.PutUint32(p[92:], 1)
-	binary.BigEndian.PutUint32(p[96:], 3046000)
-	p[100] = 0x0d
-	binary.BigEndian.PutUint16(p[105:], pageSize-reserve)
-	return p
-}
-
-var schema = []string{
-	`CREATE TABLE djmdContent (ID TEXT PRIMARY KEY, FolderPath TEXT, Title TEXT, ArtistID TEXT, AlbumID TEXT, GenreID TEXT,
-		BPM INTEGER, Length INTEGER, BitRate INTEGER, Commnt TEXT, Rating INTEGER, ReleaseYear INTEGER, RemixerID TEXT,
-		LabelID TEXT, OrgArtistID TEXT, KeyID TEXT, ColorID TEXT, ImagePath TEXT, AnalysisDataPath TEXT, FileSize INTEGER,
-		SampleRate INTEGER, DateCreated TEXT, rb_local_deleted TINYINT(1) DEFAULT 0, created_at TEXT, FileType INTEGER,
-		TrackNo INTEGER, DJPlayCount INTEGER)`,
-	`CREATE TABLE djmdArtist (ID TEXT PRIMARY KEY, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
-	`CREATE TABLE djmdAlbum (ID TEXT PRIMARY KEY, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
-	`CREATE TABLE djmdGenre (ID TEXT PRIMARY KEY, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
-	`CREATE TABLE djmdKey (ID TEXT PRIMARY KEY, ScaleName TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
-	`CREATE TABLE djmdLabel (ID TEXT PRIMARY KEY, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
-	`CREATE TABLE djmdPlaylist (ID TEXT PRIMARY KEY, Seq INTEGER, Name TEXT, Attribute INTEGER, ParentID TEXT,
-		rb_local_deleted TINYINT(1) DEFAULT 0, SmartList TEXT)`,
-	`CREATE TABLE djmdSongPlaylist (ID TEXT PRIMARY KEY, PlaylistID TEXT, ContentID TEXT, TrackNo INTEGER,
-		rb_local_deleted TINYINT(1) DEFAULT 0)`,
-	`CREATE TABLE djmdCue (ID TEXT PRIMARY KEY, ContentID TEXT, InMsec INTEGER, InFrame INTEGER, InMpegFrame INTEGER,
-		InMpegAbs INTEGER, OutMsec INTEGER, OutFrame INTEGER, OutMpegFrame INTEGER, OutMpegAbs INTEGER, Kind INTEGER,
-		Color INTEGER, ColorTableIndex INTEGER, ActiveLoop INTEGER, Comment TEXT, created_at TEXT,
-		rb_local_deleted TINYINT(1) DEFAULT 0)`,
 }
 
 var rows = []string{
@@ -143,51 +68,24 @@ var rows = []string{
 		('905', '100', 7000, 1050, 0, 0, -1, 0, 0, 0, 3, 42, 5, 0, 'hot', '2026-07-30 18:50:01.000 +00:00', 0),
 		('906', '100', 8000, 1200, 0, 0, -1, 0, 0, 0, 4, 0, 0, 0, 'gone', '2026-07-30 18:50:02.000 +00:00', 1)`,
 	`UPDATE djmdContent SET created_at = '2026-07-29 22:27:13.538 +00:00', FileType = 5, TrackNo = 7, DJPlayCount = 2 WHERE ID = '100'`,
-	`ALTER TABLE djmdAlbum ADD COLUMN ImagePath TEXT`,
 	`UPDATE djmdAlbum SET ImagePath = '/PIONEER/Artwork/00002/b1.jpg' WHERE ID = '21'`,
-	`CREATE TABLE djmdMenuItems (ID TEXT PRIMARY KEY, Class INTEGER, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
-	`CREATE TABLE djmdCategory (ID TEXT PRIMARY KEY, MenuItemID TEXT, Seq INTEGER, Disable INTEGER,
-		rb_local_deleted TINYINT(1) DEFAULT 0)`,
 	`INSERT INTO djmdMenuItems VALUES ('2', -127, 'ARTIST', 0), ('11', -117, 'KEY', 0), ('1', -128, 'GENRE', 0)`,
 	`INSERT INTO djmdCategory VALUES ('2', '2', 1, 0, 0), ('12', '11', 4, 0, 0), ('1', '1', 0, 1, 0)`,
-	`CREATE TABLE djmdHistory (ID TEXT PRIMARY KEY, Seq INTEGER, Name TEXT, Attribute INTEGER, ParentID TEXT,
-		rb_local_deleted TINYINT(1) DEFAULT 0)`,
-	`INSERT INTO djmdHistory VALUES ('70', 1, 'HISTORY 001', 0, 'root', 0), ('71', 2, 'gone', 0, 'root', 1)`,
-	`CREATE TABLE djmdSongHistory (ID TEXT PRIMARY KEY, HistoryID TEXT, ContentID TEXT, TrackNo INTEGER,
-		rb_local_deleted TINYINT(1) DEFAULT 0)`,
+	`INSERT INTO djmdRecommendLike VALUES ('1', '100', '300', 0), ('2', '4294967295', '100', 0), ('3', '100', '400', 1), ('4', '300', '400', 0)`,
+	`INSERT INTO djmdHistory VALUES ('70', 1, 'HISTORY 001', 0, 'root', 0, '2026-07-01'), ('71', 2, 'gone', 0, 'root', 1, '2026-07-02'),
+		('72', 1, 'HISTORY 002', 0, 'root', 0, '2026-07-03')`,
+	`INSERT INTO djmdHotCueBanklist VALUES ('80', 1, 'Drops', 0, 'root', 0), ('81', 2, 'gone', 0, 'root', 1),
+		('82', 3, 'Gigs', 1, 'root', 0), ('83', 1, 'Intros', 0, '82', 0)`,
+	`INSERT INTO djmdSongHotCueBanklist VALUES ('1', '80', '4294967295', 2, 2000, 0, 0, 3000, 0, 0, 0, 0, 'Loop', 0),
+		('2', '80', '100', 1, 1000, 5, 6, NULL, NULL, NULL, 0, 0, NULL, 0), ('3', '80', '300', 3, 0, 0, 0, NULL, NULL, NULL, 0, 0, NULL, 0),
+		('4', '80', '100', 4, 0, 0, 0, NULL, NULL, NULL, 0, 0, NULL, 1)`,
 	`INSERT INTO djmdSongHistory VALUES ('1', '70', '100', 2, 0), ('2', '70', '4294967295', 1, 0), ('3', '70', '300', 3, 0)`,
-	`CREATE TABLE djmdColor (ID TEXT PRIMARY KEY, Commnt TEXT, SortKey INTEGER, rb_local_deleted TINYINT(1) DEFAULT 0)`,
 	`INSERT INTO djmdColor VALUES ('2', 'Red', 2, 0), ('1', 'Pink', 1, 0)`,
 }
 
 func fixture(t *testing.T, statements ...string) string {
 	t.Helper()
-	dir := t.TempDir()
-	plain := filepath.Join(dir, "plain.db")
-	if err := os.WriteFile(plain, emptyDB(), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	db, err := sql.Open("sqlite", plain)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range slices.Concat(schema, statements) {
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(plain)
-	if err != nil {
-		t.Fatal(err)
-	}
-	file := filepath.Join(dir, "master.db")
-	if err := os.WriteFile(file, encryptAll(testCodec(t), b), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	return file
+	return masterdbtest.Create(t, t.TempDir(), Key, testRounds, statements...)
 }
 
 func openFixture(t *testing.T, statements ...string) *Library {
@@ -201,9 +99,8 @@ func openFixture(t *testing.T, statements ...string) *Library {
 }
 
 func TestDecrypt(t *testing.T) {
-	c := testCodec(t)
 	p1, p2, p2new, p3 := page(1, true), page(2, false), page(7, false), page(3, false)
-	db := slices.Concat(encrypt(c, p1, 1), encrypt(c, p2, 2))
+	db := slices.Concat(encrypt(p1, 1), encrypt(p2, 2))
 	salt := []byte("saltsalt")
 	walHeader := make([]byte, 32)
 	binary.BigEndian.PutUint32(walHeader[8:], pageSize)
@@ -213,10 +110,10 @@ func TestDecrypt(t *testing.T) {
 			wal  []byte
 			want []byte
 		}{
-			"committed":   {slices.Concat(walHeader, frame(2, 0, salt, encrypt(c, p2new, 2)), frame(3, 3, salt, encrypt(c, p3, 3))), slices.Concat(p1, p2new, p3)},
+			"committed":   {slices.Concat(walHeader, frame(2, 0, salt, encrypt(p2new, 2)), frame(3, 3, salt, encrypt(p3, 3))), slices.Concat(p1, p2new, p3)},
 			"no-wal":      {nil, slices.Concat(p1, p2)},
-			"old-salt":    {slices.Concat(walHeader, frame(2, 2, []byte("oldsalt!"), encrypt(c, p2new, 2))), slices.Concat(p1, p2)},
-			"uncommitted": {slices.Concat(walHeader, frame(2, 0, salt, encrypt(c, p2new, 2))), slices.Concat(p1, p2)},
+			"old-salt":    {slices.Concat(walHeader, frame(2, 2, []byte("oldsalt!"), encrypt(p2new, 2))), slices.Concat(p1, p2)},
+			"uncommitted": {slices.Concat(walHeader, frame(2, 0, salt, encrypt(p2new, 2))), slices.Concat(p1, p2)},
 		} {
 			t.Run(name, func(t *testing.T) {
 				got, err := decryptFile(db, tc.wal, Key, testRounds)
@@ -396,15 +293,22 @@ func TestLibrary(t *testing.T) {
 				}
 				return kinds, err
 			}, []int{0, 1, 2, 3, 6, 7}},
+			"bank-cues": {func() (any, error) { return l.BankCues(80) }, []BankCue{
+				{Cue: Cue{ContentID: 100, InMpegAbs: 6, InMpegFrame: 5, InMsec: 1000, OutMsec: -1}, TrackNo: 1},
+				{Cue: Cue{Comment: "Loop", ContentID: 4294967295, InMsec: 2000, OutMsec: 3000}, TrackNo: 2},
+			}},
 			"categories": {func() (any, error) { return l.Categories() }, []Category{
 				{Class: -128, Disable: 1, ID: 1, Name: "GENRE", Seq: 0},
 				{Class: -127, ID: 2, Name: "ARTIST", Seq: 1},
 				{Class: -117, ID: 12, Name: "KEY", Seq: 4},
 			}},
 			"colors":    {func() (any, error) { return l.Colors() }, []Color{{Comment: "Pink", ID: 1, SortKey: 1}, {Comment: "Red", ID: 2, SortKey: 2}}},
-			"histories": {func() (any, error) { return l.Histories() }, []History{{ID: 70, Name: "HISTORY 001", Seq: 1}}},
+			"histories": {func() (any, error) { return l.Histories() }, []History{{ID: 72, Name: "HISTORY 002", Seq: 1}, {ID: 70, Name: "HISTORY 001", Seq: 1}}},
 			"history-entries": {func() (any, error) { return l.HistoryEntries(70) }, []Entry{
 				{ContentID: 4294967295, PlaylistID: 70, TrackNo: 1}, {ContentID: 100, PlaylistID: 70, TrackNo: 2},
+			}},
+			"hot-cue-banks": {func() (any, error) { return l.HotCueBanks() }, []HotCueBank{
+				{Attribute: AttributeFolder, ID: 82, Name: "Gigs", Seq: 3}, {ID: 80, Name: "Drops", Seq: 1}, {ID: 83, Name: "Intros", ParentID: 82, Seq: 1},
 			}},
 			"track-image": {func() (any, error) { return l.ImagePath("djmdContent", 100) }, "/PIONEER/Artwork/00001/a1.jpg"},
 		} {
@@ -439,6 +343,26 @@ func TestLibrary(t *testing.T) {
 				}
 				if !slices.Equal(got, tc.want) {
 					t.Errorf("%+v, want %+v", got, tc.want)
+				}
+			})
+		}
+	})
+	t.Run("Matches", func(t *testing.T) {
+		for _, tc := range []struct {
+			id   uint32
+			name string
+			want []uint32
+		}{
+			{id: 100, name: "either-side", want: []uint32{300, 4294967295}},
+			{id: 7, name: "none"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got, err := l.Matches(tc.id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if slices.Sort(got); !slices.Equal(got, tc.want) {
+					t.Errorf("%v, want %v", got, tc.want)
 				}
 			})
 		}

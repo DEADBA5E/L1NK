@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -300,13 +301,6 @@ func (d *Deck) Press(t testing.TB, button string) {
 	}
 }
 
-func (d *Deck) Turn(t testing.TB, detents int) {
-	t.Helper()
-	d.mark = len(d.console(t))
-	_, err := fmt.Fprintf(d.panel, "x31 e0x%02x:%d:add16\n", d.Target.knob, detents)
-	must(t, err)
-}
-
 func (d *Deck) Screen(t testing.TB) Screen {
 	t.Helper()
 	d.shots++
@@ -350,6 +344,19 @@ func (d *Deck) AwaitRows(t testing.TB, re *regexp.Regexp, want string) []string 
 	return s.in(d.Target.rows).Matches(re)
 }
 
+// ! AwaitOrder waits for the list to show a run of consecutive rows from order, with one of them in it.
+func (d *Deck) AwaitOrder(t testing.TB, re *regexp.Regexp, order []string, with string) {
+	t.Helper()
+	d.await(t, "its rows in order with "+with, patience, func(s Screen) bool {
+		rows := s.in(d.Target.rows).Matches(re)
+		if !slices.Contains(rows, with) {
+			return false
+		}
+		at := slices.Index(order, rows[0])
+		return at >= 0 && at+len(rows) <= len(order) && slices.Equal(rows, order[at:at+len(rows)])
+	})
+}
+
 func (d *Deck) Rows(t testing.TB, re *regexp.Regexp) []string {
 	t.Helper()
 	return d.Screen(t).in(d.Target.rows).Matches(re)
@@ -377,7 +384,7 @@ func (d *Deck) awaitLog(t testing.TB, re *regexp.Regexp, mark int) string {
 	}
 }
 
-// ! AwaitLog waits for L1NK to log a line that matches since the last tap, press, turn or scroll.
+// ! AwaitLog waits for L1NK to log a line that matches since the last tap, press or scroll.
 func (d *Deck) AwaitLog(t testing.TB, re *regexp.Regexp) string {
 	t.Helper()
 	return d.awaitLog(t, re, d.mark)
@@ -396,14 +403,56 @@ func (d *Deck) tap(t testing.TB, label string, a area) {
 	d.click(t, point{x: at.X, y: at.Y})
 }
 
-func (d *Deck) Tap(t testing.TB, label string) {
+// ! Open taps a row of the list until the list shows what it leads to, as a first tap may only select it. A deck
+// ! previews a list's first row, so AwaitLog still looks back to when the category opened.
+func (d *Deck) Open(t testing.TB, label, shows string) {
 	t.Helper()
-	d.tap(t, label, area{bottom: 800, right: 1280})
+	mark := d.mark
+	var acted time.Time
+	d.await(t, shows+" in "+label, patience, func(s Screen) bool {
+		s = s.in(d.Target.rows)
+		if s.Has(shows) {
+			return true
+		}
+		if at, ok := s.find(label); ok && time.Since(acted) >= settle {
+			d.click(t, point{x: at.X, y: at.Y})
+			acted = time.Now()
+		}
+		return false
+	})
+	d.mark = mark
 }
 
+// ! AwaitText waits for the list to show text.
+func (d *Deck) AwaitText(t testing.TB, text string) {
+	t.Helper()
+	d.await(t, text+" in the list", patience, func(s Screen) bool { return s.in(d.Target.rows).Has(text) })
+}
+
+// ! Category opens a category, scrolling the sidebar down and then back up to find it.
 func (d *Deck) Category(t testing.TB, label string) {
 	t.Helper()
-	d.tap(t, label, d.Target.sidebar)
+	bar := d.Target.sidebar
+	x, low, high := (bar.left+bar.right)/2, bar.bottom-(bar.bottom-bar.top)/8, bar.top+(bar.bottom-bar.top)/8
+	from, to := low, high
+	var last string
+	d.await(t, label+" in the sidebar", bootTime, func(s Screen) bool {
+		in := s.in(bar)
+		if at, ok := in.find(label); ok {
+			d.click(t, point{x: at.X, y: at.Y})
+			return true
+		}
+		if len(in) == 0 {
+			return false
+		}
+		if in.String() == last {
+			from, to = to, from
+		}
+		last = in.String()
+		d.drag(t, point{x: x, y: from}, point{x: x, y: to}, 20)
+		time.Sleep(settle / 4)
+		return false
+	})
 }
 
 func (d *Deck) Column(t testing.TB, label string) {
@@ -449,7 +498,7 @@ func (d *Deck) Source(t testing.TB, name string) {
 	d.await(t, name+" open", bootTime, func(s Screen) bool {
 		listing := s.Has("SOURCE") && !s.Has("UTILITY")
 		switch at, found := s.find(name); {
-		case chosen && s.Has("BROWSE") && !s.Has("SOURCE"):
+		case chosen && !listing && !s.Has("UTILITY") && len(s.in(d.Target.sidebar)) > 0:
 			return true
 		case s.Has("permit mobile connection") && time.Since(acted) >= settle/2:
 			d.Press(t, "push")

@@ -332,8 +332,6 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
-		tick := time.NewTicker(KeepAlive)
-		defer tick.Stop()
 		for first := true; ; first = false {
 			peers := byte(min(len(d.Devices())+1, 255))
 			if _, err := a.send(media, a.keepAlivePacket(peers), bcast); err != nil {
@@ -346,7 +344,7 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			select {
 			case <-ctx.Done():
 				return
-			case <-tick.C:
+			case <-time.After(untilTurn(time.Now(), a.Number)):
 			}
 		}
 	}()

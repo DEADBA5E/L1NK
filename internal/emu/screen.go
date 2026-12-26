@@ -27,12 +27,12 @@ func (s Screen) in(a area) Screen {
 	})
 }
 
-var lookalikes = strings.NewReplacer("1", "I", "L", "I", "А", "A", "В", "B", "Е", "E", "К", "K", "М", "M", "О", "O", "Р", "P", "С", "C", "Т", "T")
+var lookalikes = strings.NewReplacer(" ", "", "1", "I", "L", "I", "А", "A", "В", "B", "Е", "E", "К", "K", "М", "M", "О", "O", "Р", "P", "С", "C", "Т", "T")
 
 func blur(s string) string { return lookalikes.Replace(strings.ToUpper(s)) }
 
 // ! find prefers text that is the label to text that only holds it, as an icon beside the label may be read as a letter,
-// ! and that to text that looks like it.
+// ! and that to text that looks like it, however it is spaced.
 func (s Screen) find(label string) (Text, bool) {
 	for _, match := range []func(string) bool{
 		func(text string) bool { return strings.EqualFold(text, label) },

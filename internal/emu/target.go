@@ -7,16 +7,16 @@ type key struct{ bit, offset int }
 type point struct{ x, y int }
 
 // ! Target is one player on one firmware: its profile in the emulator, how L1NK joins it, the column headers
-// ! that sort its tracks, the device numbers it opens sources on, and where its controls are.
+// ! that sort its tracks, the categories it has no menu for, the device numbers it opens sources on, and where its controls are.
 type Target struct {
 	Columns []string
+	Lacks   []string
 	Mode    string
 	Model   string
 	Numbers []byte
 	buttons map[string]key
 	headers area
 	home    point
-	knob    int
 	rows    area
 	sidebar area
 }
@@ -24,12 +24,8 @@ type Target struct {
 func cdj3000(model string) Target {
 	return Target{
 		Columns: []string{"BPM", "KEY", "TRACK"}, Mode: "cdj", Model: model, Numbers: []byte{17, 18, 41, 42, 43, 44},
-		buttons: map[string]key{
-			"back": {bit: 0, offset: 0x0b}, "browse": {bit: 1, offset: 0x0a}, "cue": {bit: 1, offset: 0x05}, "play": {bit: 0, offset: 0x05},
-			"playlist": {bit: 3, offset: 0x0a}, "push": {bit: 4, offset: 0x0b}, "source": {bit: 0, offset: 0x0a},
-		},
+		buttons: map[string]key{"push": {bit: 4, offset: 0x0b}, "source": {bit: 0, offset: 0x0a}},
 		headers: area{bottom: 190, left: 92, right: 1280, top: 134},
-		knob:    0x0e,
 		rows:    area{bottom: 660, left: 92, right: 1280, top: 194},
 		sidebar: area{bottom: 668, left: 0, right: 92, top: 134},
 	}
@@ -37,11 +33,9 @@ func cdj3000(model string) Target {
 
 func omnisDuo(model string) Target {
 	return Target{
-		Columns: []string{"BPM", "TRACK"}, Mode: "rekordbox", Model: model, Numbers: []byte{41, 42, 43, 44},
-		buttons: map[string]key{"load1": {bit: 5, offset: 0x4f}, "load2": {bit: 4, offset: 0x4f}},
+		Columns: []string{"BPM", "TRACK"}, Lacks: []string{"HOT CUE"}, Mode: "rekordbox", Model: model, Numbers: []byte{41, 42, 43, 44},
 		headers: area{bottom: 210, left: 220, right: 1152, top: 166},
 		home:    point{x: 160, y: 132},
-		knob:    0x4c,
 		rows:    area{bottom: 638, left: 220, right: 1152, top: 212},
 		sidebar: area{bottom: 640, left: 128, right: 220, top: 212},
 	}

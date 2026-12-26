@@ -33,6 +33,10 @@ var Exceptions = []Known{
 		Reason:  "rekordbox answers user info with a 160-byte record of its own; CDJs accept the plain acknowledgement L1NK sends",
 		Request: "0x003006",
 	},
+	{
+		Reason:  "rekordbox lists only the history of the LINK session it is recording; L1NK records none, so it lists them all",
+		Request: "0x001012",
+	},
 }
 
 func sameRowsOutOfOrder(want, got [][]any) bool {

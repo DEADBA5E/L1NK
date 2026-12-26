@@ -17,11 +17,7 @@ var names = map[byte]string{17: "Alpha", 18: "Bravo", 41: "Charlie", 42: "Delta"
 
 func numbers() []byte { return []byte{17, 18, 41, 42, 43, 44} }
 
-// ! A player that meets several sources at once may drop some, so they join it one by one.
-const (
-	apart  = 2 * time.Second
-	linked = 17 * time.Second
-)
+const linked = 17 * time.Second
 
 func fixed(n byte) string { return fmt.Sprintf("-mode cdj -name %s -number %d", names[n], n) }
 
@@ -45,8 +41,8 @@ func TestNumbers(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				volumes := emu.Volumes{Link: link}
-				for i, n := range numbers() {
-					volumes.L1NKs = append(volumes.L1NKs, emu.L1NK{After: linked + time.Duration(i)*apart, Flags: fixed(n)})
+				for _, n := range numbers() {
+					volumes.L1NKs = append(volumes.L1NKs, emu.L1NK{Flags: fixed(n)})
 				}
 				d, err := boot(t, e, tc.target, volumes)
 				if err != nil {

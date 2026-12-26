@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"unicode/utf16"
 
@@ -145,6 +146,21 @@ func (p *prober) playlists(folder uint32, depth int) {
 	}
 }
 
+// ! drill opens the first few rows of a menu, and of the menus they lead to, passing on the ID of each row above.
+func (p *prober) drill(width int, types ...uint16) {
+	var open func(depth int, path []uint32)
+	open = func(depth int, path []uint32) {
+		items := p.menu(types[depth], append([]uint32{p.rmst(byte(min(depth+1, 2))), 0}, path...)...)
+		if depth == len(types)-1 {
+			return
+		}
+		for _, it := range first(items, width) {
+			open(depth+1, append(slices.Clone(path), num(it, 1)))
+		}
+	}
+	open(0, nil)
+}
+
 // ! Probe sends the CDJ-3000's browse and load requests to a dbserver, as a CDJ posing as
 // ! device: every top-level list, each sort order, drill-downs from the first rows, the
 // ! playlist tree, searches, and the data requests for the first tracks.
@@ -185,6 +201,20 @@ func Probe(c *dbserver.Client, device byte, sortedPlaylist string) []Record {
 	for _, h := range p.menu(0x1012, p.rmst(1), 0) {
 		p.menu(0x1112, p.rmst(2), 0, num(h, 1))
 	}
+	p.drill(2, 0x1001, 0x1101, 0x1201, 0x1301)
+	p.drill(2, 0x100a, 0x110a, 0x120a, 0x130a)
+	p.drill(2, 0x1302, 0x1402, 0x1502)
+	p.drill(2, 0x1602, 0x1702, 0x1802)
+	p.drill(3, 0x1006, 0x1106, 0x1206)
+	p.drill(3, 0x1008, 0x1108, 0x1208)
+	p.drill(3, 0x1708, 0x1808, 0x1908, 0x1a08)
+	for _, typ := range []uint16{0x1007, 0x100d, 0x1010, 0x1011} {
+		p.drill(3, typ, typ+0x100)
+	}
+	for _, bank := range p.menu(0x2001, p.rmst(8), 0, 1, 0) {
+		p.menu(0x2001, p.rmst(8), num(bank, 1), 0, 8)
+		p.request(0x2301, p.rmst(8), num(bank, 1), 8)
+	}
 	p.playlists(0, 0)
 	for _, it := range p.menu(0x1105, p.rmst(2), 0, 0, 1) {
 		if num(it, 6) == 8 && it[3] == sortedPlaylist {
@@ -204,7 +234,6 @@ func Probe(c *dbserver.Client, device byte, sortedPlaylist string) []Record {
 		p.request(0x2003, p.rmst(8), art, 2)
 		p.request(0x2103, p.rmst(8), art, 1)
 		p.menu(0x1017, p.rmst(2), 0, id)
-		p.menu(0x2001, p.rmst(8), id)
 		if i < 6 {
 			p.request(0x2b04, p.rmst(8), id, 0)
 			p.request(0x2204, p.rmst(8), id)

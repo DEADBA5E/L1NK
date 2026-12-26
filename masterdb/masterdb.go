@@ -119,6 +119,19 @@ type Cue struct {
 	OutMsec         int
 }
 
+type HotCueBank struct {
+	Attribute Attribute
+	ID        uint32
+	Name      string
+	ParentID  uint32
+	Seq       int
+}
+
+type BankCue struct {
+	Cue
+	TrackNo int
+}
+
 type AnalysisFiles struct {
 	DAT   string
 	EXT   string
@@ -380,9 +393,33 @@ func (l *Library) Categories() ([]Category, error) {
 	return out, errors.Wrap(rows.Err(), "masterdb: categories")
 }
 
+// ! Matches lists the tracks paired with this one in rekordbox's Matching list.
+func (l *Library) Matches(trackID uint32) ([]uint32, error) {
+	rows, err := l.db.Query(`SELECT CASE WHEN ContentID1 = ?1 THEN ContentID2 ELSE ContentID1 END FROM djmdRecommendLike
+		WHERE ?1 IN (ContentID1, ContentID2) AND COALESCE(rb_local_deleted, 0) = 0`, strconv.FormatUint(uint64(trackID), 10))
+	if err != nil {
+		return nil, errors.Wrap(err, "masterdb: matches")
+	}
+	defer func() { _ = rows.Close() }()
+	var out []uint32
+	for rows.Next() {
+		var text string
+		if err := rows.Scan(&text); err != nil {
+			return nil, errors.Wrap(err, "masterdb: matches")
+		}
+		id, err := parseID(text)
+		if err != nil {
+			return nil, errors.Wrap(err, "matches")
+		}
+		out = append(out, id)
+	}
+	return out, errors.Wrap(rows.Err(), "masterdb: matches")
+}
+
+// ! Histories lists the newest first.
 func (l *Library) Histories() ([]History, error) {
 	rows, err := l.db.Query(`SELECT ID, COALESCE(ParentID, ''), COALESCE(Name, ''), COALESCE(Seq, 0), COALESCE(Attribute, 0)
-		FROM djmdHistory WHERE COALESCE(rb_local_deleted, 0) = 0 ORDER BY Seq, CAST(ID AS INTEGER)`)
+		FROM djmdHistory WHERE COALESCE(rb_local_deleted, 0) = 0 ORDER BY created_at DESC, Seq DESC`)
 	if err != nil {
 		return nil, errors.Wrap(err, "masterdb: histories")
 	}
@@ -424,6 +461,55 @@ func (l *Library) HistoryEntries(historyID uint32) ([]Entry, error) {
 		out = append(out, e)
 	}
 	return out, errors.Wrap(rows.Err(), "masterdb: history entries")
+}
+
+func (l *Library) HotCueBanks() ([]HotCueBank, error) {
+	rows, err := l.db.Query(`SELECT ID, COALESCE(ParentID, ''), COALESCE(Name, ''), COALESCE(Seq, 0), COALESCE(Attribute, 0)
+		FROM djmdHotCueBanklist WHERE COALESCE(rb_local_deleted, 0) = 0 ORDER BY Attribute DESC, Seq`)
+	if err != nil {
+		return nil, errors.Wrap(err, "masterdb: hot cue banks")
+	}
+	defer func() { _ = rows.Close() }()
+	var out []HotCueBank
+	for rows.Next() {
+		var b HotCueBank
+		var id, parent string
+		if err := rows.Scan(&id, &parent, &b.Name, &b.Seq, &b.Attribute); err != nil {
+			return nil, errors.Wrap(err, "masterdb: hot cue banks")
+		}
+		if err := parseIDs([]*uint32{&b.ID, &b.ParentID}, []string{id, parent}); err != nil {
+			return nil, errors.Wrap(err, "hot cue banks")
+		}
+		out = append(out, b)
+	}
+	return out, errors.Wrap(rows.Err(), "masterdb: hot cue banks")
+}
+
+func (l *Library) BankCues(bankID uint32) ([]BankCue, error) {
+	rows, err := l.db.Query(`SELECT s.ContentID, COALESCE(s.TrackNo, 0), COALESCE(s.InMsec, 0), COALESCE(s.OutMsec, -1),
+		COALESCE(s.InMpegFrame, 0), COALESCE(s.InMpegAbs, 0), COALESCE(s.OutMpegFrame, 0), COALESCE(s.OutMpegAbs, 0),
+		COALESCE(s.Color, 0), COALESCE(s.ColorTableIndex, 0), COALESCE(s.Comment, '') FROM djmdSongHotCueBanklist s
+		JOIN djmdContent c ON c.ID = s.ContentID AND COALESCE(c.rb_local_deleted, 0) = 0
+		WHERE s.HotCueBanklistID = ? AND COALESCE(s.rb_local_deleted, 0) = 0 ORDER BY s.TrackNo`,
+		strconv.FormatUint(uint64(bankID), 10))
+	if err != nil {
+		return nil, errors.Wrap(err, "masterdb: bank cues")
+	}
+	defer func() { _ = rows.Close() }()
+	var out []BankCue
+	for rows.Next() {
+		var c BankCue
+		var id string
+		if err := rows.Scan(&id, &c.TrackNo, &c.InMsec, &c.OutMsec, &c.InMpegFrame, &c.InMpegAbs, &c.OutMpegFrame,
+			&c.OutMpegAbs, &c.Color, &c.ColorTableIndex, &c.Comment); err != nil {
+			return nil, errors.Wrap(err, "masterdb: bank cues")
+		}
+		if c.ContentID, err = parseID(id); err != nil {
+			return nil, errors.Wrapf(err, "cues of bank %d", bankID)
+		}
+		out = append(out, c)
+	}
+	return out, errors.Wrap(rows.Err(), "masterdb: bank cues")
 }
 
 func (l *Library) Colors() ([]Color, error) {

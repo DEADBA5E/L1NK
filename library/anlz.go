@@ -124,6 +124,13 @@ func hotCueSlot(kind int) int {
 	return 0
 }
 
+func hotCueKind(slot int) int {
+	if slot > 3 {
+		return slot + 1
+	}
+	return slot
+}
+
 func cueEntries(cues []masterdb.Cue) ([]byte, int) {
 	le := binary.LittleEndian
 	var out []byte

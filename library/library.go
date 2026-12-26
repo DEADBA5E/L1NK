@@ -36,6 +36,17 @@ type Stored interface {
 	Artwork(id uint32) ([]byte, error)
 }
 
+// ! A Banker source has hot cue banks.
+type Banker interface {
+	BankCues(bankID uint32) ([]masterdb.BankCue, error)
+	HotCueBanks() ([]masterdb.HotCueBank, error)
+}
+
+// ! A Matcher source knows which tracks were marked as mixing well with another.
+type Matcher interface {
+	Matches(trackID uint32) ([]uint32, error)
+}
+
 type Library struct {
 	FS         fs.FS
 	Generator  Generator

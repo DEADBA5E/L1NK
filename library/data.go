@@ -25,9 +25,7 @@ const (
 const (
 	artworkTables = "djmdContent,djmdAlbum"
 	mediumArtwork = "_m"
-	noOffset      = 0xffffffff
 	reqArtwork2   = 0x2103
-	reqOffset     = 0x3100
 	reqPlayState  = 0x2705
 	reqSaveWave   = 0x2005
 	reqSearch     = 0x1300
@@ -48,6 +46,7 @@ var data = map[uint16]dataFunc{
 	0x2102: (*Library).trackInfo,
 	0x2103: (*Library).artwork,
 	0x2204: convertedReply(replyBeatGrid, "DAT", "PQTZ", beatGrid, true),
+	0x2301: (*Library).bankCues,
 	0x2504: convertedReply(replySeekIndex, "DAT", "PVBR", seekIndex, false),
 	0x2705: ack(reqPlayState),
 	0x2904: convertedReply(replyWaveDetail, "EXT", "PWV3", waveDetail, false),
@@ -57,7 +56,6 @@ var data = map[uint16]dataFunc{
 	0x3006: func(*Library, dbserver.Message) (dbserver.Reply, error) {
 		return blobReply(reqUserInfo, replyUserInfo, 0, make([]byte, userInfoSize)), nil
 	},
-	0x3100: func(*Library, dbserver.Message) (dbserver.Reply, error) { return available(reqOffset, noOffset), nil },
 }
 
 func available(typ uint16, value uint32) dbserver.Reply {
@@ -83,7 +81,10 @@ func (l *Library) metadata(req dbserver.Message) (dbserver.Reply, error) {
 	if err != nil {
 		return dbserver.Reply{Menu: []dbserver.Item{}}, err
 	}
-	added := addedDate(t)
+	added := ""
+	if at, ok := addedDate(t); ok {
+		added = at.Format(time.DateOnly)
+	}
 	named := func(n masterdb.Named, typ uint32) dbserver.Item {
 		it := dbserver.Item{ID: n.ID, Label: n.Name, Type: typ}
 		if n.Name != "" {
@@ -112,14 +113,11 @@ func (l *Library) metadata(req dbserver.Message) (dbserver.Reply, error) {
 }
 
 // ! rekordbox shows a track's date added as the local date of its created_at timestamp.
-func addedDate(t masterdb.Track) string {
+func addedDate(t masterdb.Track) (time.Time, bool) {
 	if at, err := time.Parse("2006-01-02 15:04:05.000 -07:00", t.CreatedAt); err == nil {
-		return at.Local().Format(time.DateOnly)
+		return at.Local(), true
 	}
-	if !t.DateCreated.IsZero() {
-		return t.DateCreated.Format(time.DateOnly)
-	}
-	return ""
+	return t.DateCreated, !t.DateCreated.IsZero()
 }
 
 func (l *Library) trackInfo(req dbserver.Message) (dbserver.Reply, error) {
@@ -305,6 +303,27 @@ func (l *Library) cues(req dbserver.Message) (dbserver.Reply, error) {
 	blob, n := cueEntries(cues)
 	if n == 0 {
 		return blobReply(req.Type, replyCues, statusNone, nil, 0), nil
+	}
+	return blobReply(req.Type, replyCues, 0, blob, uint32(n)), nil
+}
+
+func (l *Library) bankCues(req dbserver.Message) (dbserver.Reply, error) {
+	source, ok := l.Source.(Banker)
+	if !ok {
+		return blobReply(req.Type, replyCues, 1, nil, 0), nil
+	}
+	bank, err := source.BankCues(req.Arg(1))
+	if err != nil {
+		return blobReply(req.Type, replyCues, 1, nil, 0), err
+	}
+	cues := make([]masterdb.Cue, len(bank))
+	for i, c := range bank {
+		cues[i] = c.Cue
+		cues[i].Kind = hotCueKind(c.TrackNo)
+	}
+	blob, n := cueEntries(cues)
+	if n == 0 {
+		return blobReply(req.Type, replyCues, 1, nil, 0), nil
 	}
 	return blobReply(req.Type, replyCues, 0, blob, uint32(n)), nil
 }
