@@ -45,11 +45,11 @@ var data = map[uint16]dataFunc{
 	0x2005: ack(reqSaveWave),
 	0x2102: (*Library).trackInfo,
 	0x2103: (*Library).artwork,
-	0x2204: convertedReply(replyBeatGrid, "DAT", "PQTZ", beatGrid, true),
+	0x2204: convertedReply(replyBeatGrid, "DAT", "PQTZ", beatGrid, statusNone, 0),
 	0x2301: (*Library).bankCues,
-	0x2504: convertedReply(replySeekIndex, "DAT", "PVBR", seekIndex, false),
+	0x2504: convertedReply(replySeekIndex, "DAT", "PVBR", seekIndex, 0),
 	0x2705: ack(reqPlayState),
-	0x2904: convertedReply(replyWaveDetail, "EXT", "PWV3", waveDetail, false),
+	0x2904: convertedReply(replyWaveDetail, "EXT", "PWV3", waveDetail, statusNone),
 	0x2b04: (*Library).cues,
 	0x2c04: (*Library).anlzTag,
 	0x2d04: (*Library).anlzTag,
@@ -76,6 +76,17 @@ func blobReply(reqType, replyType uint16, status uint32, blob []byte, extra ...u
 	return dbserver.Reply{Messages: []dbserver.Message{{Args: args, Type: replyType}}}
 }
 
+func (l *Library) colorName(id uint32) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, c := range l.colors {
+		if c.ID == id {
+			return c.Comment
+		}
+	}
+	return ""
+}
+
 func (l *Library) metadata(req dbserver.Message) (dbserver.Reply, error) {
 	t, err := l.track(req.Arg(1))
 	if err != nil {
@@ -85,30 +96,30 @@ func (l *Library) metadata(req dbserver.Message) (dbserver.Reply, error) {
 	if at, ok := addedDate(t); ok {
 		added = at.Format(time.DateOnly)
 	}
-	named := func(n masterdb.Named, typ uint32) dbserver.Item {
-		it := dbserver.Item{ID: n.ID, Label: n.Name, Type: typ}
-		if n.Name != "" {
+	row := func(category string, typ, id uint32, label string) dbserver.Item {
+		it := dbserver.Item{ID: id, Label: label, Type: typ}
+		if l.shows(category) {
 			it.Number = 1
 		}
 		return it
 	}
 	return dbserver.Reply{Menu: []dbserver.Item{
 		trackRow(t, 0, 0),
-		named(t.Artist, itemArtist),
-		named(t.Album, itemAlbum),
-		{ID: uint32(t.Length), Type: itemDuration},
-		{ID: uint32(t.BPM), Type: itemTempo},
-		named(t.Key, itemKey),
-		{ID: uint32(t.Rating), Type: itemRating},
-		{ID: 0, Type: itemColor + t.ColorID},
-		{ID: t.Genre.ID, Label: t.Genre.Name, Type: itemGenre},
-		{ID: t.ID, Label: added, Number: 1, Type: itemDateAdded},
+		row("ARTIST", itemArtist, t.Artist.ID, t.Artist.Name),
+		row("ALBUM", itemAlbum, t.Album.ID, t.Album.Name),
+		row("TIME", itemDuration, uint32(t.Length), ""),
+		row("BPM", itemTempo, uint32(t.BPM), ""),
+		row("KEY", itemKey, t.Key.ID, t.Key.Name),
+		row("RATING", itemRating, uint32(t.Rating), ""),
+		row("COLOR", itemColor+t.ColorID, t.ColorID, l.colorName(t.ColorID)),
+		row("GENRE", itemGenre, t.Genre.ID, t.Genre.Name),
+		row("DATE ADDED", itemDateAdded, t.ID, added),
 		{ID: t.ID, Label: t.Comment, Type: itemComment},
-		{ID: uint32(t.BitRate), Type: itemBitRate},
-		{ID: uint32(t.ReleaseYear), Type: itemYear},
-		{ID: t.Label.ID, Label: t.Label.Name, Type: itemLabel},
-		{ID: t.OriginalArtist.ID, Label: t.OriginalArtist.Name, Type: itemOrigArtist},
-		{ID: t.Remixer.ID, Label: t.Remixer.Name, Type: itemRemixer},
+		row("BITRATE", itemBitRate, uint32(t.BitRate), ""),
+		row("YEAR", itemYear, uint32(t.ReleaseYear), ""),
+		row("LABEL", itemLabel, t.Label.ID, t.Label.Name),
+		row("ORIGINAL ARTIST", itemOrigArtist, t.OriginalArtist.ID, t.OriginalArtist.Name),
+		row("REMIXER", itemRemixer, t.Remixer.ID, t.Remixer.Name),
 	}}, nil
 }
 
@@ -131,7 +142,7 @@ func (l *Library) trackInfo(req dbserver.Message) (dbserver.Reply, error) {
 		{ID: uint32(t.BPM), Type: itemTempo},
 		{ID: t.ID, Label: t.Comment, Type: itemComment},
 		{ID: t.ID, Label: t.FolderPath, Number: uint32(t.FileSize), Type: itemPath},
-		{ID: 1, Type: 0x2f},
+		{ID: autoLoad(t), Type: itemAutoLoad},
 		{ID: t.Key.ID, Label: t.Key.Name, Type: itemKey},
 	}}, nil
 }
@@ -167,8 +178,8 @@ func (l *Library) artwork(req dbserver.Message) (dbserver.Reply, error) {
 	return blobReply(req.Type, dbserver.TypeArtworkReply, statusNone, nil), nil
 }
 
-// ! rekordbox searches every artist and album row and the tracks in the order they were
-// ! added, keeps the first 1000 matching tracks, and lists each group by its ID read as a
+// ! rekordbox searches every artist and album row, then titles and file names in the order the tracks were added, each
+// ! only when its category is on. It keeps the first 1000 matching tracks, and lists each group by its ID read as a
 // ! signed 32-bit number.
 func (l *Library) search(req dbserver.Message) (dbserver.Reply, error) {
 	if len(req.Args) < 4 || req.Args[3].Kind != dbserver.KindString {
@@ -180,32 +191,45 @@ func (l *Library) search(req dbserver.Message) (dbserver.Reply, error) {
 	}
 	match := func(s string) bool { return strings.Contains(searchKey(s), text) }
 	l.mu.Lock()
-	var artists, albums []dbserver.Item
-	for _, a := range l.artistRows {
-		if match(a.Name) {
-			artists = append(artists, dbserver.Item{ID: a.ID, Label: a.Name, Type: itemArtist})
-		}
-	}
-	for _, a := range l.albumRows {
-		if match(a.Name) {
-			albums = append(albums, dbserver.Item{Artwork: a.ID, ID: a.ID, Label: a.Name, Type: itemAlbum})
-		}
-	}
+	artists, albums := l.artistRows, l.albumRows
 	l.mu.Unlock()
-	bySigned := func(n []dbserver.Item) {
-		slices.SortStableFunc(n, func(a, b dbserver.Item) int { return cmp.Compare(int32(a.ID), int32(b.ID)) })
+	items := []dbserver.Item{}
+	if l.shows("ARTIST") {
+		items = append(items, searchNames(artists, itemArtist, match)...)
 	}
-	bySigned(artists)
-	bySigned(albums)
-	tracks := l.all(func(t masterdb.Track) bool { return match(t.Title) })
-	slices.SortStableFunc(tracks, func(a, b masterdb.Track) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
-	if len(tracks) > searchLimit {
-		tracks = tracks[:searchLimit]
+	if l.shows("ALBUM") {
+		items = append(items, searchNames(albums, itemAlbum, match)...)
 	}
-	slices.SortStableFunc(tracks, func(a, b masterdb.Track) int { return cmp.Compare(int32(a.ID), int32(b.ID)) })
-	items := append(artists, albums...)
-	items = append(items, rows(tracks, 0, noPosition)...)
+	if l.shows("TRACK") {
+		items = append(items, l.searchTracks(func(t masterdb.Track) bool { return match(t.Title) }, trackTitle)...)
+	}
+	if l.shows("FILE NAME") {
+		items = append(items, l.searchTracks(func(t masterdb.Track) bool { return match(fileStem(t)) }, fileName)...)
+	}
 	return dbserver.Reply{Menu: items}, nil
+}
+
+func searchNames(names []masterdb.Named, typ uint32, match func(string) bool) []dbserver.Item {
+	var items []dbserver.Item
+	for _, n := range names {
+		if match(n.Name) {
+			items = append(items, namedRow(n, typ))
+		}
+	}
+	slices.SortStableFunc(items, func(a, b dbserver.Item) int { return cmp.Compare(int32(a.ID), int32(b.ID)) })
+	return items
+}
+
+func (l *Library) searchTracks(match func(masterdb.Track) bool, name func(masterdb.Track) string) []dbserver.Item {
+	tracks := l.all(match)
+	slices.SortStableFunc(tracks, func(a, b masterdb.Track) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
+	tracks = tracks[:min(len(tracks), searchLimit)]
+	slices.SortStableFunc(tracks, func(a, b masterdb.Track) int { return cmp.Compare(int32(a.ID), int32(b.ID)) })
+	items := rows(tracks, 0, noPosition)
+	for i, t := range tracks {
+		items[i].Label = name(t)
+	}
+	return items
 }
 
 func (l *Library) tags(id uint32, ext string, wanted ...string) (map[string][]byte, error) {
@@ -252,23 +276,19 @@ func (l *Library) anlzTag(req dbserver.Message) (dbserver.Reply, error) {
 	return blobReply(req.Type, replyAnlzTag, 0, tagBlob(t), 1), nil
 }
 
-func convertedReply(replyType uint16, ext, tag string, convert func([]byte) ([]byte, error), trailing bool) dataFunc {
+func convertedReply(replyType uint16, ext, tag string, convert func([]byte) ([]byte, error), missing uint32, extra ...uint32) dataFunc {
 	return func(l *Library, req dbserver.Message) (dbserver.Reply, error) {
-		var extra []uint32
-		if trailing {
-			extra = []uint32{0}
-		}
 		tags, err := l.tags(req.Arg(1), ext, tag)
 		if err != nil {
-			return blobReply(req.Type, replyType, statusNone, nil, extra...), err
+			return blobReply(req.Type, replyType, missing, nil, extra...), err
 		}
 		raw, ok := tags[tag]
 		if !ok {
-			return blobReply(req.Type, replyType, statusNone, nil, extra...), nil
+			return blobReply(req.Type, replyType, missing, nil, extra...), nil
 		}
 		blob, err := convert(raw)
 		if err != nil {
-			return blobReply(req.Type, replyType, statusNone, nil, extra...), err
+			return blobReply(req.Type, replyType, missing, nil, extra...), err
 		}
 		return blobReply(req.Type, replyType, 0, blob, extra...), nil
 	}
@@ -302,7 +322,7 @@ func (l *Library) cues(req dbserver.Message) (dbserver.Reply, error) {
 	})
 	blob, n := cueEntries(cues)
 	if n == 0 {
-		return blobReply(req.Type, replyCues, statusNone, nil, 0), nil
+		return blobReply(req.Type, replyCues, 1, nil, 0), nil
 	}
 	return blobReply(req.Type, replyCues, 0, blob, uint32(n)), nil
 }
@@ -316,14 +336,9 @@ func (l *Library) bankCues(req dbserver.Message) (dbserver.Reply, error) {
 	if err != nil {
 		return blobReply(req.Type, replyCues, 1, nil, 0), err
 	}
-	cues := make([]masterdb.Cue, len(bank))
-	for i, c := range bank {
-		cues[i] = c.Cue
-		cues[i].Kind = hotCueKind(c.TrackNo)
-	}
-	blob, n := cueEntries(cues)
-	if n == 0 {
+	bank = firstCues(bank, req.Arg(2))
+	if len(bank) == 0 {
 		return blobReply(req.Type, replyCues, 1, nil, 0), nil
 	}
-	return blobReply(req.Type, replyCues, 0, blob, uint32(n)), nil
+	return blobReply(req.Type, replyCues, 0, bankCueEntries(bank), uint32(len(bank))), nil
 }

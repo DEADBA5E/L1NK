@@ -16,6 +16,8 @@ import (
 	"github.com/DEADBA5E/L1NK/masterdb"
 )
 
+const readableBlob = 4096
+
 type Record struct {
 	Args    []any    `json:"args"`
 	Error   string   `json:"error,omitempty"`
@@ -35,6 +37,8 @@ type prober struct {
 	device  byte
 	records []Record
 	seen    map[string][][]any
+	sorts   []uint32
+	width   int
 }
 
 func field(f dbserver.Field) any {
@@ -42,6 +46,9 @@ func field(f dbserver.Field) any {
 	case dbserver.KindString:
 		return f.String
 	case dbserver.KindBlob:
+		if len(f.Blob) <= readableBlob {
+			return "blob:" + hex.EncodeToString(f.Blob)
+		}
 		sum := sha256.Sum256(f.Blob)
 		return fmt.Sprintf("blob:%d:%s", len(f.Blob), hex.EncodeToString(sum[:8]))
 	}
@@ -146,53 +153,66 @@ func (p *prober) playlists(folder uint32, depth int) {
 	}
 }
 
-// ! drill opens the first few rows of a menu, and of the menus they lead to, passing on the ID of each row above.
-func (p *prober) drill(width int, types ...uint16) {
+// ! drill opens rows of a menu, and of the menus they lead to, passing on the ID of each row above, and lists what is at
+// ! the end in every sort order.
+func (p *prober) drill(types ...uint16) {
 	var open func(depth int, path []uint32)
 	open = func(depth int, path []uint32) {
-		items := p.menu(types[depth], append([]uint32{p.rmst(byte(min(depth+1, 2))), 0}, path...)...)
+		list := func(sort uint32) [][]any {
+			return p.menu(types[depth], append([]uint32{p.rmst(byte(min(depth+1, 2))), sort}, path...)...)
+		}
 		if depth == len(types)-1 {
+			for _, s := range p.sorts {
+				list(s)
+			}
 			return
 		}
-		for _, it := range first(items, width) {
+		for _, it := range first(list(0), p.width) {
 			open(depth+1, append(slices.Clone(path), num(it, 1)))
 		}
 	}
 	open(0, nil)
 }
 
+func (p *prober) banks(parent uint32) {
+	for _, bank := range p.menu(0x2001, p.rmst(8), parent, 1, 0) {
+		id := num(bank, 1)
+		if num(bank, 6) == 1 {
+			p.banks(id)
+			continue
+		}
+		p.menu(0x2001, p.rmst(8), id, 0, 0)
+		p.menu(0x2001, p.rmst(8), id, 0, 8)
+		p.request(0x2301, p.rmst(8), id, 3)
+		p.request(0x2301, p.rmst(8), id, 8)
+	}
+}
+
 // ! Probe sends the CDJ-3000's browse and load requests to a dbserver, as a CDJ posing as
-// ! device: every top-level list, each sort order, drill-downs from the first rows, the
+// ! device: every top-level list, each sort order, drill-downs from the first width rows, the
 // ! playlist tree, searches, and the data requests for the first tracks.
-func Probe(c *dbserver.Client, device byte, sortedPlaylist string) []Record {
-	p := &prober{c: c, device: device, seen: map[string][][]any{}}
+func Probe(c *dbserver.Client, device byte, sortedPlaylist string, width int) []Record {
+	p := &prober{c: c, device: device, seen: map[string][][]any{}, width: width}
 	p.menu(0x1000, p.rmst(1), 0, 0x05cfffff)
 	p.menu(0x3007, p.rmst(8), 0)
-	sorts := []uint32{0}
+	p.sorts = []uint32{0}
 	for _, it := range p.menu(0x1400, p.rmst(5), 0, 0) {
 		if id := num(it, 1); id != 0 {
-			sorts = append(sorts, id)
+			p.sorts = append(p.sorts, id)
 		}
 	}
 	for _, typ := range []uint16{0x1001, 0x1002, 0x1003, 0x1006, 0x1007, 0x1008, 0x100a, 0x100d, 0x1010, 0x1011, 0x1012, 0x1013, 0x1014} {
 		p.menu(typ, p.rmst(1), 0)
 	}
 	var tracks [][]any
-	for _, s := range sorts {
+	for _, s := range p.sorts {
 		if items := p.menu(0x1004, p.rmst(1), s); s == 0 {
 			tracks = items
 		}
 	}
-	for _, artist := range first(p.menu(0x1002, p.rmst(1), 0), 6) {
-		for _, album := range first(p.menu(0x1102, p.rmst(2), 0, num(artist, 1)), 2) {
-			p.menu(0x1202, p.rmst(2), 0, num(artist, 1), num(album, 1))
-		}
-		p.menu(0x1202, p.rmst(2), 0, num(artist, 1), 0xffffffff)
-	}
-	for _, album := range first(p.menu(0x1003, p.rmst(1), 0), 4) {
-		p.menu(0x1103, p.rmst(2), 0, num(album, 1))
-	}
-	for _, key := range first(p.menu(0x1014, p.rmst(1), 0), 4) {
+	p.drill(0x1002, 0x1102, 0x1202)
+	p.drill(0x1003, 0x1103)
+	for _, key := range first(p.menu(0x1014, p.rmst(1), 0), p.width) {
 		p.menu(0x1114, p.rmst(2), 0, num(key, 1))
 		for d := uint32(0); d <= 2; d++ {
 			p.menu(0x1214, p.rmst(2), 0, num(key, 1), d)
@@ -201,29 +221,25 @@ func Probe(c *dbserver.Client, device byte, sortedPlaylist string) []Record {
 	for _, h := range p.menu(0x1012, p.rmst(1), 0) {
 		p.menu(0x1112, p.rmst(2), 0, num(h, 1))
 	}
-	p.drill(2, 0x1001, 0x1101, 0x1201, 0x1301)
-	p.drill(2, 0x100a, 0x110a, 0x120a, 0x130a)
-	p.drill(2, 0x1302, 0x1402, 0x1502)
-	p.drill(2, 0x1602, 0x1702, 0x1802)
-	p.drill(3, 0x1006, 0x1106, 0x1206)
-	p.drill(3, 0x1008, 0x1108, 0x1208)
-	p.drill(3, 0x1708, 0x1808, 0x1908, 0x1a08)
+	p.drill(0x1001, 0x1101, 0x1201, 0x1301)
+	p.drill(0x100a, 0x110a, 0x120a, 0x130a)
+	p.drill(0x1302, 0x1402, 0x1502)
+	p.drill(0x1602, 0x1702, 0x1802)
+	p.drill(0x1006, 0x1106, 0x1206)
+	p.drill(0x1008, 0x1108, 0x1208)
+	p.drill(0x1708, 0x1808, 0x1908, 0x1a08)
 	for _, typ := range []uint16{0x1007, 0x100d, 0x1010, 0x1011} {
-		p.drill(3, typ, typ+0x100)
-	}
-	for _, bank := range p.menu(0x2001, p.rmst(8), 0, 1, 0) {
-		p.menu(0x2001, p.rmst(8), num(bank, 1), 0, 8)
-		p.request(0x2301, p.rmst(8), num(bank, 1), 8)
+		p.drill(typ, typ+0x100)
 	}
 	p.playlists(0, 0)
 	for _, it := range p.menu(0x1105, p.rmst(2), 0, 0, 1) {
 		if num(it, 6) == 8 && it[3] == sortedPlaylist {
-			for _, s := range sorts {
+			for _, s := range p.sorts {
 				p.menu(0x1105, p.rmst(2), s, num(it, 1), 0)
 			}
 		}
 	}
-	for _, text := range []string{"BEAST", "OSLO", "A", "ZZZZ"} {
+	for _, text := range []string{"BEAST", "OSLO", "A", "É", "1", "#", "ZZZZ"} {
 		p.search(text)
 	}
 	for i, t := range first(tracks, 25) {
@@ -234,7 +250,7 @@ func Probe(c *dbserver.Client, device byte, sortedPlaylist string) []Record {
 		p.request(0x2003, p.rmst(8), art, 2)
 		p.request(0x2103, p.rmst(8), art, 1)
 		p.menu(0x1017, p.rmst(2), 0, id)
-		if i < 6 {
+		if i < 2*p.width {
 			p.request(0x2b04, p.rmst(8), id, 0)
 			p.request(0x2204, p.rmst(8), id)
 			p.request(0x2504, p.rmst(8), id)
@@ -244,6 +260,7 @@ func Probe(c *dbserver.Client, device byte, sortedPlaylist string) []Record {
 			p.request(0x2d04, p.rmst(8), id, 0x37565750, 0x584532)
 		}
 	}
+	p.banks(0)
 	p.request(0x3006, p.rmst(9))
 	if len(tracks) > 0 {
 		p.request(0x3100, p.rmst(1), num(tracks[0], 1), 0, 1)

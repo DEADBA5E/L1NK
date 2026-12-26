@@ -41,6 +41,7 @@ func run() error {
 	playlist := flag.String("sorted-playlist", "Wired", "playlist to list under every sort order")
 	db := flag.String("db", "", "probe L1NK serving this master.db in-process instead of -host")
 	share := flag.String("share", "", "rekordbox share folder for -db")
+	width := flag.Int("width", 3, "how many rows of each list to open")
 	flag.Parse()
 	queryPort := dbserver.PortQueryPort
 	if *db != "" {
@@ -56,7 +57,7 @@ func run() error {
 		return err
 	}
 	defer c.Close()
-	records := oracle.Probe(c, byte(*device), *playlist)
+	records := oracle.Probe(c, byte(*device), *playlist, *width)
 	if *out != "" {
 		f, err := os.Create(*out)
 		if err != nil {

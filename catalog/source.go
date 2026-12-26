@@ -48,7 +48,7 @@ func (c *Catalog) AllCues(trackID uint32) ([]masterdb.Cue, error) {
 		out := make([]masterdb.Cue, 0, len(t.Cues))
 		for i, q := range t.Cues {
 			out = append(out, masterdb.Cue{
-				ContentID: t.ID, ID: t.ID*16 + uint32(i), InFrame: q.InFrame, InMpegAbs: q.InMpegAbs, InMpegFrame: q.InMpegFrame,
+				Color: -1, ContentID: t.ID, ID: t.ID*16 + uint32(i), InFrame: q.InFrame, InMpegAbs: q.InMpegAbs, InMpegFrame: q.InMpegFrame,
 				InMsec: q.InMsec, Kind: q.Kind, OutFrame: -1, OutMpegAbs: -1, OutMpegFrame: -1, OutMsec: -1,
 			})
 		}

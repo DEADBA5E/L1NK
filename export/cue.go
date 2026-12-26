@@ -73,7 +73,7 @@ func kind(hotCue uint32) int {
 }
 
 func point(trackID, hotCue uint32, loop byte, in, out uint32) masterdb.Cue {
-	c := masterdb.Cue{ContentID: trackID, InMsec: int(in), Kind: kind(hotCue), OutFrame: -1, OutMpegAbs: -1, OutMpegFrame: -1, OutMsec: -1}
+	c := masterdb.Cue{Color: -1, ContentID: trackID, InMsec: int(in), Kind: kind(hotCue), OutFrame: -1, OutMpegAbs: -1, OutMpegFrame: -1, OutMsec: -1}
 	if loop == 2 && out != noLoop {
 		c.OutMsec = int(out)
 	}
@@ -94,8 +94,14 @@ func extendedCue(trackID uint32, e []byte) (masterdb.Cue, bool) {
 	}
 	be := binary.BigEndian
 	c := point(trackID, be.Uint32(e[0x0c:]), e[0x10], be.Uint32(e[0x14:]), be.Uint32(e[0x18:]))
-	c.ColorTableIndex = int(e[0x1c])
-	if n := int(be.Uint32(e[0x28:])); n >= 2 && 0x2c+n <= len(e) {
+	if c.Kind == 0 {
+		c.Color = int(e[0x1c]) - 1
+	}
+	n := int(be.Uint32(e[0x28:]))
+	if c.Kind > 0 && 0x2c+n < len(e) {
+		c.ColorTableIndex = int(e[0x2c+n])
+	}
+	if n >= 2 && 0x2c+n <= len(e) {
 		u := make([]uint16, n/2)
 		for i := range u {
 			u[i] = be.Uint16(e[0x2c+2*i:])

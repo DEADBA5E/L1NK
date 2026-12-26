@@ -33,7 +33,7 @@ func numbered(kind string, i int) string { return fmt.Sprintf("%s %03d", kind, i
 // ! every other category has a single row that leads to all of them.
 func library(t *testing.T) string {
 	t.Helper()
-	keys := []string{"Am", "C", "Em", "G"}
+	keys := []string{"Abm", "B", "Ebm", "F#"}
 	add := []string{
 		`INSERT INTO djmdGenre (ID, Name) VALUES ('1', 'House')`,
 		`INSERT INTO djmdLabel (ID, Name) VALUES ('1', 'Ours')`,
@@ -57,7 +57,7 @@ func library(t *testing.T) string {
 			fmt.Sprintf(`INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, TrackNo) VALUES ('%d', '1001', '%d', %d)`, i, i, tracks+1-i),
 			fmt.Sprintf(`INSERT INTO djmdContent (ID, FolderPath, Title, ArtistID, AlbumID, GenreID, BPM, Length, BitRate, Commnt, Rating, ReleaseYear, RemixerID,
 				LabelID, OrgArtistID, KeyID, ColorID, ImagePath, AnalysisDataPath, FileSize, SampleRate, DateCreated, created_at, FileType, TrackNo)
-				VALUES ('%[1]d', '/music/%[2]s.mp3', '%[2]s', '%[1]d', '%[1]d', '1', %[3]d, %[4]d, 320, '', 3, %[5]d, '1002', '1', '1001', '%[6]d', '1', '', '', 1, 44100, '', '2026-07-29 12:00:00.000 +00:00', 1, 1)`,
+				VALUES ('%[1]d', '/music/%[2]s.mp3', '%[2]s', '%[1]d', '%[1]d', '1', %[3]d, %[4]d, 320, '', 3, %[5]d, '1002', '1', '1001', '%[6]d', '1', '', '', 1, 44100, '', '2026-12-29 12:00:00.000 +00:00', 1, 1)`,
 				i, numbered("Track", i), 9000+(tracks-i)*100, 180+i, 2010+i%2, i%len(keys)+1))
 	}
 	add = append(add,
@@ -194,10 +194,10 @@ var drills = []struct {
 	{category: "FILE NAME", steps: []step{{log: "1013 ", shows: "Track 001.mp3"}}},
 	{category: "HOT CUE", steps: []step{{log: `2001 \w+ 0 1 0`, shows: "Drops"}, {log: `2001 \w+ 1 0 `, shows: "Track 008", tap: "Drops"}}},
 	{category: "KEY", steps: []step{
-		{log: "1014 ", shows: "Am"}, {log: "1114 ", shows: "Am, C", tap: "Am"}, {log: "1214 ", shows: "Track 001", tap: "Am, C"},
+		{log: "1014 ", shows: "Abm"}, {log: "1114 ", shows: "Abm, B", tap: "Abm"}, {log: "1214 ", shows: "Track 001", tap: "Abm, B"},
 	}},
 	{category: "DATE ADDED", steps: []step{
-		{log: "1708 ", shows: "2026"}, {log: "1808 ", shows: "7", tap: "2026"}, {log: "1908 ", shows: "29", tap: "7"}, {log: "1a08 ", shows: "Track 001", tap: "29"},
+		{log: "1708 ", shows: "2026"}, {log: "1808 ", shows: "12", tap: "2026"}, {log: "1908 ", shows: "29", tap: "12"}, {log: "1a08 ", shows: "Track 001", tap: "29"},
 	}},
 	{category: "HISTORY", steps: []step{{log: "1012 ", shows: "HISTORY A"}, {log: "1112 ", shows: "Track 007", tap: "HISTORY B"}}},
 }
@@ -239,7 +239,7 @@ func TestPlayers(t *testing.T) {
 				}
 				d.Category(t, "KEY")
 				d.AwaitLog(t, regexp.MustCompile(`^db 1014 `))
-				d.AwaitRows(t, regexp.MustCompile(`^(Am|C|Em|G)$`), "Am")
+				d.AwaitRows(t, regexp.MustCompile(`^(Abm|B|Ebm|F#)$`), "Abm")
 			})
 		}
 	})
