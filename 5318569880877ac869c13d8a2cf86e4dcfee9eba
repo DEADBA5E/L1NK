@@ -1,0 +1,18 @@
+{
+  "base": "298ee54e1bd3785f6745f0cef025cd992878df12",
+  "commit": "a396e0183242a7ef7766123e5f538ad6e9aa6f19",
+  "cost_usd": 0.8994624,
+  "findings": [
+    {
+      "file": "serve.go",
+      "line": 146,
+      "message": "In encrypted mode, a move restarts serve with a new, empty controlLink, but controlLink.handle and dial (control.go:394, 319) block in tc.Read and never close their connections when ctx is cancelled. The player's old TLS links stay open while L1NK has lost their session keys, so its sealed media and NFS packets can't be opened until it happens to link again, and the goroutines leak. Close these connections on ctx cancellation (e.g. context.AfterFunc, as dbserver does) and test a move with an open control link.",
+      "severity": "blocking"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "L1NK now picks a free device number, moves when another device clashes, says goodbye when it stops, and sends from the chosen interface's address. Picking and clash detection look sound, but the in-process restart used to move leaves old encrypted control connections open without their keys.",
+  "tree": "5318569880877ac869c13d8a2cf86e4dcfee9eba",
+  "version": 1
+}
