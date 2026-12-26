@@ -123,7 +123,7 @@ func TestDeviceNumber(t *testing.T) {
 			number byte
 			want   []byte
 		}{
-			{mode: ModeCDJ, name: "cdj", want: []byte{0x11, 0x12, 0x13, 0x14}},
+			{mode: ModeCDJ, name: "cdj", want: []byte{0x11, 0x12, 0x29, 0x2a, 0x2b, 0x2c}},
 			{mode: ModeCDJ, name: "cdj-chosen", number: 0x29},
 			{mode: ModeEncrypted, name: "encrypted", want: []byte{0x29, 0x2a, 0x2b, 0x2c}},
 			{mode: ModeRekordbox, name: "rekordbox", want: []byte{0x29, 0x2a, 0x2b, 0x2c}},
@@ -147,11 +147,12 @@ func TestDeviceNumber(t *testing.T) {
 			want   []byte
 		}{
 			{mode: ModeCDJ, name: "alone", starts: []time.Duration{0}, want: []byte{0x11}},
-			{held: map[string]byte{"192.0.2.90": 0x11, "192.0.2.91": 0x13}, mode: ModeCDJ, name: "gap", starts: []time.Duration{0}, want: []byte{0x12}},
-			{mode: ModeCDJ, name: "dead-heat", starts: []time.Duration{0, 0, 0, 0}, want: []byte{0x11, 0x12, 0x13, 0x14}},
+			{held: map[string]byte{"192.0.2.90": 0x11, "192.0.2.91": 0x29}, mode: ModeCDJ, name: "gap", starts: []time.Duration{0}, want: []byte{0x12}},
+			{held: map[string]byte{"192.0.2.90": 0x11, "192.0.2.91": 0x12, "192.0.2.92": 0x29}, mode: ModeCDJ, name: "wired-full", starts: []time.Duration{0}, want: []byte{0x2a}},
+			{mode: ModeCDJ, name: "dead-heat", starts: []time.Duration{0, 0, 0, 0}, want: []byte{0x11, 0x12, 0x29, 0x2a}},
 			{mode: ModeCDJ, name: "higher-first", starts: []time.Duration{time.Second, 0}, want: []byte{0x12, 0x11}},
 			{mode: ModeRekordbox, name: "rekordbox", starts: []time.Duration{0, 100 * time.Millisecond}, want: []byte{0x29, 0x2a}},
-			{fails: "17 to 20 are all in use", held: map[string]byte{"192.0.2.90": 0x11, "192.0.2.91": 0x12, "192.0.2.92": 0x13, "192.0.2.93": 0x14}, mode: ModeCDJ, name: "full", starts: []time.Duration{0}},
+			{fails: "17, 18, 41, 42, 43, 44 are all in use", held: map[string]byte{"192.0.2.90": 0x11, "192.0.2.91": 0x12, "192.0.2.92": 0x29, "192.0.2.93": 0x2a, "192.0.2.94": 0x2b, "192.0.2.95": 0x2c}, mode: ModeCDJ, name: "full", starts: []time.Duration{0}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {

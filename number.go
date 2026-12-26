@@ -2,10 +2,12 @@ package l1nk
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -28,19 +30,21 @@ type packetReader interface {
 }
 
 // ! automaticNumbers are the device numbers to pick from, or nil when the number is chosen by hand.
+// ! A CDJ-3000 lists 17 and 18 as LINK and 41 to 44 as WLAN, and never shows a source on 19 or 20.
 func automaticNumbers(mode Mode, number byte) []byte {
-	first, last := byte(FirstCDJ), byte(LastCDJ)
-	if mode.rekordbox() {
-		first, last = FirstRekordbox, LastRekordbox
-		if number < first || number > last {
-			number = 0
-		}
+	if mode.rekordbox() && (number < FirstRekordbox || number > LastRekordbox) {
+		number = 0
 	}
 	if number != 0 {
 		return nil
 	}
 	var pool []byte
-	for n := first; n <= last; n++ {
+	if !mode.rekordbox() {
+		for n := byte(FirstCDJ); n <= LastCDJ; n++ {
+			pool = append(pool, n)
+		}
+	}
+	for n := byte(FirstRekordbox); n <= LastRekordbox; n++ {
 		pool = append(pool, n)
 	}
 	return pool
@@ -79,7 +83,7 @@ func (p *numberPicker) pick(ctx context.Context) (byte, error) {
 		}
 		i := slices.IndexFunc(p.pool, func(n byte) bool { return !held[n].IsValid() })
 		if i < 0 {
-			return 0, errors.Newf("l1nk: device numbers %d to %d are all in use on this network", p.pool[0], p.pool[len(p.pool)-1])
+			return 0, errors.Newf("l1nk: device numbers %s are all in use on this network", strings.Trim(strings.Join(strings.Fields(fmt.Sprint(p.pool)), ", "), "[]"))
 		}
 		kept, err := p.claim(ctx, p.pool[i])
 		if err != nil {

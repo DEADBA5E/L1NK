@@ -33,7 +33,7 @@ const (
 const (
 	FirstCDJ       = 0x11
 	FirstRekordbox = rekordboxDevice
-	LastCDJ        = 0x14
+	LastCDJ        = 0x12
 	LastRekordbox  = rekordboxLastDevice
 	portmapPort    = 111
 )
@@ -56,6 +56,12 @@ func (m Mode) check(cabinet string) error {
 
 func (m Mode) rekordbox() bool {
 	return m == ModeRekordbox || m == ModeEncrypted
+}
+
+// ! joinsAsRekordbox is also true for a WLAN number in cdj mode: a CDJ-3000 lists a source that joins
+// ! as a CDJ does there, but doesn't open it.
+func (m Mode) joinsAsRekordbox(number byte) bool {
+	return m.rekordbox() || number >= FirstRekordbox
 }
 
 type Config struct {
@@ -257,7 +263,7 @@ func serve(ctx context.Context, cfg Config) error {
 	}
 	announcer := &Announcer{
 		Addr: link.Addr, Announce: announce, Broadcast: link.Broadcast, Encrypted: peers != nil, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number, Observer: cfg.Observer,
-		Playlists: playlists, Rekordbox: cfg.Mode.rekordbox(), Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
+		Playlists: playlists, Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
 		link: peers, moves: pool != nil,
 	}
 	if pool != nil {
@@ -269,6 +275,7 @@ func serve(ctx context.Context, cfg Config) error {
 		}
 		cfg.Number = announcer.Number
 	}
+	announcer.Rekordbox = cfg.Mode.joinsAsRekordbox(cfg.Number)
 	if cfg.Observer != nil {
 		cfg.Observer.Device(Device{Address: link.Addr, Kind: Computer, MAC: link.MAC, Model: "L1NK", Number: cfg.Number})
 	}

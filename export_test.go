@@ -9,3 +9,5 @@ func KeepAlivePacket(a *Announcer, peers byte) []byte { return a.keepAlivePacket
 func NamePacket(a *Announcer) []byte { return a.namePacket() }
 
 func StatusPacket(a *Announcer) []byte { return a.statusPacket() }
+
+func SyncInfoPacket(a *Announcer) []byte { return a.rbSyncInfo() }

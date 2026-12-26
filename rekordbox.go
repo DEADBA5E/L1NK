@@ -93,7 +93,11 @@ func (a *Announcer) rbSettings() []byte {
 func (a *Announcer) rbSyncInfo() []byte {
 	b := rbHeader(0x47, 0x01, a.Number, 0x00, 0x24, a.Number, 0x04, 0x00, 0x00, 0x12, 0x34, 0x56, 0x78, 0x00, 0x00, 0x00, 0x01)
 	b = append(b, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01)
-	return append(b, make([]byte, 72-len(b))...)
+	b = append(b, make([]byte, 72-len(b))...)
+	if a.Waveform != 0 {
+		b[waveformColorOffset] = byte(a.Waveform)
+	}
+	return b
 }
 
 type rbPeers struct {

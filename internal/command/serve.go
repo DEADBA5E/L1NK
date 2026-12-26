@@ -65,7 +65,7 @@ func (t tool) serve() cli.Command {
 	fl.StringVar(&cfg.Interface, "interface", "en0", "NAME|network interface the players are on")
 	mode := choose(fl, "mode", "cdj", "how to join: cdj, or rekordbox for an OMNIS-DUO", map[string]l1nk.Mode{"cdj": l1nk.ModeCDJ, "rekordbox": l1nk.ModeRekordbox}, "cdj", "rekordbox")
 	fl.StringVar(&cfg.Name, "name", "", "NAME|name players show (default: this computer's)")
-	number := fl.Uint("number", 0, "N|device number to use instead of the first free one: 17 to 20, or 41 to 44\nto join as rekordbox or as a wireless source")
+	number := fl.Uint("number", 0, "N|device number to use instead of the first free one: 17 or 18, which players\nlist as LINK, then 41 to 44, which they list as WLAN; -mode rekordbox has\nonly 41 to 44")
 	verbose := fl.Bool("v", false, "log every request")
 	watch := fl.String("watch", "", "ADDR|also serve the now-playing feed there, such as :"+strconv.Itoa(nowplaying.DefaultPort)+"; see \"l1nk watch -h\"")
 	waveforms := choose(fl, "waveforms", "auto", "where a rekordbox library's waveforms come from: library, generate (from\nthe audio) or auto (generate what the library lacks)", map[string]library.Waveforms{"auto": library.WaveformsAuto, "generate": library.WaveformsGenerate, "library": library.WaveformsLibrary}, "auto", "generate", "library")
@@ -121,7 +121,7 @@ func checkNumber(mode l1nk.Mode, n uint) error {
 		return nil
 	}
 	if cdj {
-		return cli.UsageError("serve: -number must be %d to %d, or %d to %d", l1nk.FirstCDJ, l1nk.LastCDJ, l1nk.FirstRekordbox, l1nk.LastRekordbox)
+		return cli.UsageError("serve: -number must be %d, %d or %d to %d", l1nk.FirstCDJ, l1nk.LastCDJ, l1nk.FirstRekordbox, l1nk.LastRekordbox)
 	}
 	return cli.UsageError("serve: -number must be %d to %d", l1nk.FirstRekordbox, l1nk.LastRekordbox)
 }

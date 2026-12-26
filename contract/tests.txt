@@ -33,6 +33,7 @@ github.com/DEADBA5E/L1NK
       gap
       higher-first
       rekordbox
+      wired-full
     SendsFromItsAddress
     WaitsForRekordbox
   TestMode
@@ -45,6 +46,10 @@ github.com/DEADBA5E/L1NK
       Rekordbox
       RekordboxRejectsCabinet
       Unknown
+    JoinsAsRekordbox
+      link
+      rekordbox
+      wlan
 github.com/DEADBA5E/L1NK/cabinet
   TestCabinet
     AcrossUnits
@@ -446,6 +451,7 @@ github.com/DEADBA5E/L1NK_test
       keepalive
       name
       number
+      rekordbox-link
       status
     Reply
       garbage
