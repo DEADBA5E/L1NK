@@ -3,16 +3,21 @@ package cdbsource
 import (
 	"context"
 	"database/sql"
+	"encoding/binary"
+	"encoding/json"
 	"hash/fnv"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	cdb "github.com/DEADBA5E/CDB"
 	"github.com/DEADBA5E/CDB/folder"
 	"github.com/cockroachdb/errors"
+
+	"github.com/DEADBA5E/DEADBEA7/beat/grid"
 
 	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/masterdb"
@@ -26,6 +31,8 @@ type Source struct {
 	Missing       int
 	albums        []masterdb.Named
 	artists       []masterdb.Named
+	cache         map[string][]byte
+	cacheMu       sync.Mutex
 	db            *sql.DB
 	playlistUUIDs map[uint32]string
 	playlists     []masterdb.Playlist
@@ -290,8 +297,182 @@ func (s *Source) blob(what string, id uint32, query string, args ...any) ([]byte
 }
 
 func (s *Source) Analysis(trackID uint32, ext string) ([]byte, error) {
-	return s.blob(ext+" analysis", trackID, `SELECT f.data FROM analysis_files f JOIN analyses a ON a.uuid = f.analysis_uuid
+	b, err := s.blob(ext+" analysis", trackID, `SELECT f.data FROM analysis_files f JOIN analyses a ON a.uuid = f.analysis_uuid
 		WHERE a.track_uuid = ? AND a.selected = 1 AND f.kind = ? AND f.data IS NOT NULL`, s.trackUUIDs[trackID], ext)
+	if err == nil {
+		return b, nil
+	}
+	if !errors.Is(err, masterdb.ErrNotFound) {
+		return nil, err
+	}
+	return s.synthesize(trackID, ext)
+}
+
+// ! synthesize builds an ANLZ file from the parsed analysis tables when the library is a v1 file,
+// ! which stores no original analysis_files.data for DAT, EXT and 2EX.
+func (s *Source) synthesize(trackID uint32, ext string) ([]byte, error) {
+	uuid, err := s.analysisUUID(trackID)
+	if err != nil {
+		return nil, err
+	}
+	key := uuid + "/" + ext
+	s.cacheMu.Lock()
+	b, ok := s.cache[key]
+	s.cacheMu.Unlock()
+	if ok {
+		return b, nil
+	}
+	tags, err := s.analysisTags(uuid)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	switch ext {
+	case "DAT":
+		names = []string{"PQTZ", "PWAV", "PWV2", "PVBR"}
+	case "EXT":
+		names = []string{"PQTZ", "PWV3", "PWV4", "PWV5", "PSSI", "PQT2"}
+	case "2EX":
+		names = []string{"PWV6", "PWV7", "PWVC"}
+	default:
+		return nil, errors.Wrapf(masterdb.ErrNotFound, "%s analysis of track %d", ext, trackID)
+	}
+	found := false
+	for _, n := range names {
+		if _, ok := tags[n]; ok {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil, errors.Wrapf(masterdb.ErrNotFound, "%s analysis of track %d", ext, trackID)
+	}
+	out := anlzFile(tags, names)
+	s.cacheMu.Lock()
+	if s.cache == nil {
+		s.cache = map[string][]byte{}
+	}
+	s.cache[key] = out
+	s.cacheMu.Unlock()
+	return out, nil
+}
+
+func (s *Source) analysisUUID(trackID uint32) (string, error) {
+	var uuid string
+	err := s.db.QueryRow(`SELECT uuid FROM analyses WHERE track_uuid = ? AND selected = 1`, s.trackUUIDs[trackID]).Scan(&uuid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errors.Wrapf(masterdb.ErrNotFound, "analysis of track %d", trackID)
+	}
+	if err != nil {
+		return "", errors.Wrapf(err, "cdbsource: analysis of track %d", trackID)
+	}
+	return uuid, nil
+}
+
+func (s *Source) analysisTags(uuid string) (map[string][]byte, error) {
+	tags := map[string][]byte{}
+	rows, err := s.db.Query(`SELECT kind, data, entry_bytes, entry_count FROM waveforms WHERE analysis_uuid = ?`, uuid)
+	if err != nil {
+		return nil, errors.Wrapf(err, "cdbsource: waveforms of analysis %s", uuid)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var data []byte
+		var entryBytes, entryCount int
+		if err := rows.Scan(&kind, &data, &entryBytes, &entryCount); err != nil {
+			return nil, errors.Wrapf(err, "cdbsource: waveforms of analysis %s", uuid)
+		}
+		if len(data) == 0 {
+			continue
+		}
+		n := uint32(entryCount)
+		var tag []byte
+		switch kind {
+		case "PWAV":
+			tag = anlzTag("PWAV", 0x14, data, n, 0x10000)
+		case "PWV2":
+			tag = anlzTag("PWV2", 0x14, data, n, 0x10000)
+		case "PWV3":
+			tag = anlzTag("PWV3", 0x18, data, uint32(max(entryBytes, 1)), n, 0x960000)
+		case "PWV4":
+			tag = anlzTag("PWV4", 0x18, data, uint32(max(entryBytes, 6)), n, 0)
+		case "PWV5":
+			tag = anlzTag("PWV5", 0x18, data, uint32(max(entryBytes, 2)), n, 0x960305)
+		case "PWV6":
+			tag = anlzTag("PWV6", 0x14, data, uint32(max(entryBytes, 3)), n)
+		case "PWV7":
+			tag = anlzTag("PWV7", 0x18, data, uint32(max(entryBytes, 3)), n, 0x960000)
+		}
+		if tag != nil {
+			tags[kind] = tag
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrapf(err, "cdbsource: waveforms of analysis %s", uuid)
+	}
+	var beatsJSON sql.NullString
+	if err := s.db.QueryRow(`SELECT beats_json FROM beats WHERE analysis_uuid = ?`, uuid).Scan(&beatsJSON); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, errors.Wrapf(err, "cdbsource: beats of analysis %s", uuid)
+	}
+	if beatsJSON.Valid && beatsJSON.String != "" {
+		var rows [][]int64
+		if err := json.Unmarshal([]byte(beatsJSON.String), &rows); err == nil && len(rows) > 0 {
+			beats := make([]grid.DetailedBeatInfo, 0, len(rows))
+			for _, r := range rows {
+				if len(r) < 3 {
+					continue
+				}
+				us := r[2] * 1000
+				if len(r) > 3 {
+					us = r[3]
+				}
+				beats = append(beats, grid.DetailedBeatInfo{BPM: uint16(r[1]), Frac: uint16(us % 1000), Ms: uint32(us / 1000), Num: uint16(r[0])})
+			}
+			if len(beats) > 0 {
+				tags["PQTZ"] = grid.PQTZTag(beats)
+			}
+		}
+	}
+	var entries []byte
+	var entryCount sql.NullInt64
+	if err := s.db.QueryRow(`SELECT entries, entry_count FROM vbr_info WHERE analysis_uuid = ?`, uuid).Scan(&entries, &entryCount); err == nil && len(entries) > 0 {
+		tags["PVBR"] = anlzTag("PVBR", 0x10, entries, 0)
+	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, errors.Wrapf(err, "cdbsource: vbr_info of analysis %s", uuid)
+	}
+	return tags, nil
+}
+
+func anlzTag(name string, header int, body []byte, fields ...uint32) []byte {
+	be := binary.BigEndian
+	b := make([]byte, header, header+len(body))
+	copy(b, name)
+	be.PutUint32(b[4:], uint32(header))
+	be.PutUint32(b[8:], uint32(header+len(body)))
+	for i, f := range fields {
+		if 12+4*i+4 <= len(b) {
+			be.PutUint32(b[12+4*i:], f)
+		}
+	}
+	return append(b, body...)
+}
+
+func anlzFile(tags map[string][]byte, names []string) []byte {
+	be := binary.BigEndian
+	out := make([]byte, 28)
+	copy(out, "PMAI")
+	be.PutUint32(out[4:], 28)
+	be.PutUint32(out[12:], 1)
+	be.PutUint32(out[16:], 0x10000)
+	be.PutUint32(out[20:], 0x10000)
+	for _, n := range names {
+		if t := tags[n]; len(t) >= 12 && string(t[:4]) == n {
+			out = append(out, t...)
+		}
+	}
+	be.PutUint32(out[8:], uint32(len(out)))
+	return out
 }
 
 func (s *Source) Artwork(id uint32) ([]byte, error) {
