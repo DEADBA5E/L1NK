@@ -5,6 +5,35 @@ github.com/DEADBA5E/L1NK
     LinksAgainWhileOpen
     RekeysAfterReboot
     Separate
+  TestDeviceNumber
+    Automatic
+      cdj
+      cdj-chosen
+      encrypted
+      rekordbox
+      rekordbox-chosen
+      rekordbox-refuses-cdj
+    Cancel
+    Clash
+      fixed-stays
+      higher-moves
+      itself
+      lower-moves-later
+      other-number
+    Goodbye
+    Leave
+      cdj
+      rekordbox
+    Move [slow]
+    Pick
+      alone
+      dead-heat
+      full
+      gap
+      higher-first
+      rekordbox
+    SendsFromItsAddress
+    WaitsForRekordbox
   TestMode
     Check
       CDJ

@@ -37,8 +37,8 @@ For an OMNIS-DUO, use -mode rekordbox.
   -interface NAME  network interface the players are on (default en0)
   -mode NAME       how to join: cdj, or rekordbox for an OMNIS-DUO (default cdj)
   -name NAME       name players show (default: this computer's)
-  -number N        device number, different for each L1NK on the link: 17 to 20, or 41 to 44
-                   to join as rekordbox or as a wireless source (default: the first)
+  -number N        device number to use instead of the first free one: 17 to 20, or 41 to 44
+                   to join as rekordbox or as a wireless source
   -v               log every request
   -watch ADDR      also serve the now-playing feed there, such as :8791; see "l1nk watch -h"
   -waveforms NAME  where a rekordbox library's waveforms come from: library, generate (from

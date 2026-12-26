@@ -65,7 +65,7 @@ func (t tool) serve() cli.Command {
 	fl.StringVar(&cfg.Interface, "interface", "en0", "NAME|network interface the players are on")
 	mode := choose(fl, "mode", "cdj", "how to join: cdj, or rekordbox for an OMNIS-DUO", map[string]l1nk.Mode{"cdj": l1nk.ModeCDJ, "rekordbox": l1nk.ModeRekordbox}, "cdj", "rekordbox")
 	fl.StringVar(&cfg.Name, "name", "", "NAME|name players show (default: this computer's)")
-	number := fl.Uint("number", 0, "N|device number, different for each L1NK on the link: 17 to 20, or 41 to 44\nto join as rekordbox or as a wireless source (default: the first)")
+	number := fl.Uint("number", 0, "N|device number to use instead of the first free one: 17 to 20, or 41 to 44\nto join as rekordbox or as a wireless source")
 	verbose := fl.Bool("v", false, "log every request")
 	watch := fl.String("watch", "", "ADDR|also serve the now-playing feed there, such as :"+strconv.Itoa(nowplaying.DefaultPort)+"; see \"l1nk watch -h\"")
 	waveforms := choose(fl, "waveforms", "auto", "where a rekordbox library's waveforms come from: library, generate (from\nthe audio) or auto (generate what the library lacks)", map[string]library.Waveforms{"auto": library.WaveformsAuto, "generate": library.WaveformsGenerate, "library": library.WaveformsLibrary}, "auto", "generate", "library")

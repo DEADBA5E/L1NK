@@ -117,10 +117,14 @@ func (p *rbPeers) count() int {
 }
 
 func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UDPConn) error {
+	parent := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	out := cmp.Or(a.Announce, discovery)
 	stop := context.AfterFunc(ctx, func() {
+		if parent.Err() != nil {
+			a.goodbye(out)
+		}
 		_ = discovery.Close()
 		_ = media.Close()
 		_ = out.Close()
@@ -166,9 +170,6 @@ func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UD
 				return
 			}
 			if !wait(KeepAlive) {
-				for range 3 {
-					send(a.rbGoodbye())
-				}
 				return
 			}
 		}
@@ -181,6 +182,7 @@ func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UD
 }
 
 func (a *Announcer) rbDiscover(ctx context.Context, discovery *net.UDPConn, peers *rbPeers) error {
+	clash := a.clash()
 	var buf [2048]byte
 	for {
 		n, from, err := discovery.ReadFromUDPAddrPort(buf[:])
@@ -190,10 +192,13 @@ func (a *Announcer) rbDiscover(ctx context.Context, discovery *net.UDPConn, peer
 		if err != nil {
 			continue
 		}
-		if n < 0x24 || string(buf[:10]) != packetMagic || buf[0x0a] != 0x06 {
+		if n < 0x24 || string(buf[:10]) != packetMagic || buf[0x0a] != typeKeepAlive {
 			continue
 		}
 		host := from.Addr().Unmap()
+		if n > 36 && clash.move(buf[36], host) {
+			return errNumberTaken
+		}
 		if host != a.Addr {
 			peers.seen(host.String())
 			a.device(buf[:n], host)

@@ -162,13 +162,13 @@ func (s *Server) Listen() error {
 		{port: &s.NFSPort, program: nfsProgram},
 	} {
 		if *listener.port < 0 || *listener.port > math.MaxUint16 {
-			s.close()
+			s.Close()
 			return errors.Newf("nfs: invalid port %d", *listener.port)
 		}
 		for _, addr := range s.Addrs {
 			conn, err := listen(netip.AddrPortFrom(addr.Unmap(), uint16(*listener.port)))
 			if err != nil {
-				s.close()
+				s.Close()
 				return err
 			}
 			s.sockets = append(s.sockets, socket{conn: conn, program: listener.program})
@@ -190,7 +190,7 @@ func listen(addr netip.AddrPort) (*net.UDPConn, error) {
 	return conn, nil
 }
 
-func (s *Server) close() {
+func (s *Server) Close() {
 	for _, sock := range s.sockets {
 		_ = sock.conn.Close()
 	}
@@ -213,7 +213,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	case <-ctx.Done():
 	case err = <-errs:
 	}
-	s.close()
+	s.Close()
 	wg.Wait()
 	return err
 }
