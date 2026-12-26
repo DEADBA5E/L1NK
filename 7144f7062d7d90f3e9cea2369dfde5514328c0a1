@@ -1,0 +1,30 @@
+{
+  "base": "130d6ecc73734d7c5b06d72fa445d04edd9a5dfa",
+  "commit": "bc7625df0e00d0694ad10fb36221ffdd755cd957",
+  "cost_usd": 1.2679306000000001,
+  "findings": [
+    {
+      "file": "library/anlz.go",
+      "line": 189,
+      "message": "cueColor treats Color 0 as Pink (byte 1) and only -1/255 as none, but catalog/source.go:50, cdbsource/cdbsource.go:278 and export/cue.go:76 build masterdb.Cue without setting Color. Every cue from a provider, .cdb library or USB export is therefore sent as Pink. A NULL Color in master.db does the same, through COALESCE(Color, 0). Set Color to -1 in those sources and in the COALESCE. The memory-loop test in library_test.go hides this: its cue has no Color, yet it expects the 0x7c-byte entry with color details.",
+      "severity": "blocking"
+    },
+    {
+      "file": "library/anlz.go",
+      "line": 225,
+      "message": "Memory cues no longer use ColorTableIndex, but export/cue.go:97 stores the PCP2 color byte (0x1c) there and never in Color. The old code sent that value for memory cues; now a memory cue's own color from a USB export is dropped and, because Color is 0, replaced by Pink. export should put a memory cue's color in Color using the encoding cueColor expects. cdbsource's ColorID has the same mapping problem.",
+      "severity": "blocking"
+    },
+    {
+      "file": "library/smart.go",
+      "line": 97,
+      "message": "compared handles only operators 1-5, so a date condition with rekordbox's relative operators (\"in the last\" / \"not in the last\" N days or months, which use ValueUnit) always returns false. Those playlists still list nothing, although the commit message says smart playlists on date added now list their tracks. Support ValueUnit, or narrow the release note. collection.sql has no such condition, so the golden test does not show the gap.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Aligns browse menus, search, cues, smart playlists and track details with rekordbox 7, backed by recorded answers. The master.db path looks sound, but cues from every other source now get a color they don't have.",
+  "tree": "7144f7062d7d90f3e9cea2369dfde5514328c0a1",
+  "version": 1
+}
