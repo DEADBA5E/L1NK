@@ -3,6 +3,7 @@ package oracle
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -14,20 +15,20 @@ type Difference struct {
 type Known struct {
 	Reason  string
 	Request string
-	Rows    func(want, got [][]any) bool
+	Rows    func(want, got Record) bool
 }
 
-// ! Exceptions lists the differences from rekordbox that L1NK keeps on purpose, each with why.
+// ! Exceptions lists the differences from rekordbox that L1NK keeps on purpose, each with why. One without a Request
+// ! is for every request.
 var Exceptions = []Known{
 	{
-		Reason:  "rekordbox orders tracks with equal titles under an explicit sort with an unstable sort; L1NK keeps them in the order they were added",
-		Request: "0x001004",
-		Rows:    sameRowsOutOfOrder,
+		Reason: "rekordbox orders albums with the same name, and tracks with the same title under an explicit sort or from every artist or album, with an unstable sort",
+		Rows:   sameRowsOutOfOrder,
 	},
 	{
-		Reason:  "rekordbox orders albums with equal names with an unstable sort",
-		Request: "0x001003",
-		Rows:    sameRowsOutOfOrder,
+		Reason:  "rekordbox leaves the key and BPM of the row it sent before in the row with a track's file type",
+		Request: "0x002102",
+		Rows:    sameButLeftovers,
 	},
 	{
 		Reason:  "rekordbox answers user info with a 160-byte record of its own; CDJs accept the plain acknowledgement L1NK sends",
@@ -39,43 +40,58 @@ var Exceptions = []Known{
 	},
 }
 
-func sameRowsOutOfOrder(want, got [][]any) bool {
-	if len(want) != len(got) {
+const (
+	every         = float64(0xffffffff)
+	itemAlbum     = 2
+	itemFlags     = 10
+	itemKind      = 6
+	itemName      = 3
+	itemSortedArg = 1
+)
+
+func unstable(r Record, item []any) bool {
+	if len(item) > itemKind && item[itemKind] == float64(itemAlbum) {
+		return true
+	}
+	return slices.Contains(r.Args, any(every)) || len(r.Args) > itemSortedArg && r.Args[itemSortedArg] != 0.0
+}
+
+func sameRowsOutOfOrder(want, got Record) bool {
+	if len(want.Items) != len(got.Items) {
 		return false
 	}
 	count := map[string]int{}
-	for _, r := range want {
-		count[fmt.Sprint(r)]++
-	}
-	for _, r := range got {
-		count[fmt.Sprint(r)]--
+	for i, w := range want.Items {
+		g := got.Items[i]
+		count[fmt.Sprint(w)]++
+		count[fmt.Sprint(g)]--
+		if !reflect.DeepEqual(w, g) && (!unstable(want, w) || !strings.EqualFold(fmt.Sprint(w[itemName]), fmt.Sprint(g[itemName]))) {
+			return false
+		}
 	}
 	for _, n := range count {
 		if n != 0 {
 			return false
 		}
 	}
-	for i := range want {
-		if reflect.DeepEqual(want[i], got[i]) {
-			continue
-		}
-		if fmt.Sprint(want[i][3]) != fmt.Sprint(got[i][3]) && !strings.EqualFold(fmt.Sprint(want[i][3]), fmt.Sprint(got[i][3])) {
-			return false
-		}
-	}
 	return true
+}
+
+func sameButLeftovers(want, got Record) bool {
+	return len(want.Items) == len(got.Items) && len(want.Items) > 0 && len(want.Items[0]) > itemFlags &&
+		reflect.DeepEqual(want.Items[0][:itemFlags], got.Items[0][:itemFlags]) && reflect.DeepEqual(want.Items[1:], got.Items[1:])
 }
 
 func known(request string, want, got Record) (string, bool) {
 	sameReplies := reflect.DeepEqual(want.Replies, got.Replies) && reflect.DeepEqual(want.Types, got.Types)
 	for _, k := range Exceptions {
-		if k.Request != request {
+		if k.Request != "" && k.Request != request {
 			continue
 		}
 		if k.Rows == nil {
 			return k.Reason, true
 		}
-		if sameReplies && k.Rows(want.Items, got.Items) {
+		if sameReplies && k.Rows(want, got) {
 			return k.Reason, true
 		}
 	}

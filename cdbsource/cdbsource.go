@@ -276,8 +276,13 @@ func (s *Source) AllCues(trackID uint32) ([]masterdb.Cue, error) {
 	out := make([]masterdb.Cue, 0, len(rows))
 	for _, c := range rows {
 		cue := masterdb.Cue{
-			ColorTableIndex: int(value(c.ColorID)), Comment: value(c.Comment), ContentID: trackID, ID: uint32(c.CueIndex + 1),
+			Color: -1, Comment: value(c.Comment), ContentID: trackID, ID: uint32(c.CueIndex + 1),
 			InMsec: int(value(c.TimeMs)), Kind: int(value(c.HotCue)), OutMsec: -1,
+		}
+		if cue.Kind == 0 {
+			cue.Color = int(value(c.ColorID)) - 1
+		} else {
+			cue.ColorTableIndex = int(value(c.ColorID))
 		}
 		if c.LoopTimeMs != nil {
 			cue.OutMsec = int(*c.LoopTimeMs)

@@ -1,10 +1,12 @@
 package library
 
 import (
+	"cmp"
 	"encoding/xml"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/DEADBA5E/L1NK/masterdb"
 	"github.com/cockroachdb/errors"
@@ -53,9 +55,9 @@ func smartText(t masterdb.Track, property string) (string, bool) {
 		return t.Label.Name, true
 	case "originalArtist":
 		return t.OriginalArtist.Name, true
-	case "remixer":
+	case "remixedBy":
 		return t.Remixer.Name, true
-	case "title":
+	case "name":
 		return t.Title, true
 	}
 	return "", false
@@ -63,18 +65,49 @@ func smartText(t masterdb.Track, property string) (string, bool) {
 
 func smartNumber(t masterdb.Track, property string) (float64, bool) {
 	switch property {
-	case "bitRate":
-		return float64(t.BitRate), true
 	case "bpm":
-		return float64(t.BPM) / 100, true
+		return float64(t.BPM), true
+	case "counter":
+		return float64(t.PlayCount), true
+	case "duration":
+		return float64(t.Length), true
+	case "grouping":
+		return float64(t.ColorID), true
 	case "rating":
 		return float64(t.Rating), true
-	case "releaseYear":
+	case "year":
 		return float64(t.ReleaseYear), true
-	case "time":
-		return float64(t.Length), true
 	}
 	return 0, false
+}
+
+func smartDate(t masterdb.Track, property string) (string, bool) {
+	switch property {
+	case "dateCreated":
+		if t.DateCreated.IsZero() {
+			return "", true
+		}
+		return t.DateCreated.Format(time.DateOnly), true
+	case "stockDate":
+		return t.StockDate, true
+	}
+	return "", false
+}
+
+func compared[T cmp.Ordered](operator int, v, left, right T) bool {
+	switch operator {
+	case opEqual:
+		return v == left
+	case opNotEqual:
+		return v != left
+	case opGreater:
+		return v > left
+	case opLess:
+		return v < left
+	case opInRange:
+		return v >= left && v <= right
+	}
+	return false
 }
 
 func (c smartCondition) match(t masterdb.Track) bool {
@@ -88,7 +121,7 @@ func (c smartCondition) match(t masterdb.Track) bool {
 		case opContains:
 			return strings.Contains(v, want)
 		case opNotContains:
-			return !strings.Contains(v, want)
+			return v != "" && !strings.Contains(v, want)
 		case opStartsWith:
 			return strings.HasPrefix(v, want)
 		case opEndsWith:
@@ -102,18 +135,10 @@ func (c smartCondition) match(t masterdb.Track) bool {
 		if errLeft != nil {
 			return false
 		}
-		switch c.Operator {
-		case opEqual:
-			return v == left
-		case opNotEqual:
-			return v != left
-		case opGreater:
-			return v > left
-		case opLess:
-			return v < left
-		case opInRange:
-			return errRight == nil && v >= left && v <= right
-		}
+		return (errRight == nil || c.Operator != opInRange) && compared(c.Operator, v, left, right)
+	}
+	if v, ok := smartDate(t, c.PropertyName); ok && v != "" {
+		return compared(c.Operator, v, c.ValueLeft, c.ValueRight)
 	}
 	return false
 }

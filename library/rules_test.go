@@ -23,7 +23,7 @@ func (f fake) All(table string) ([]masterdb.Named, error) {
 	return nil, nil
 }
 
-func (fake) Categories() ([]masterdb.Category, error) { return nil, nil }
+func (fake) Categories() ([]masterdb.Category, error) { return masterdb.DefaultCategories, nil }
 
 func (fake) Colors() ([]masterdb.Color, error) { return nil, nil }
 
@@ -91,10 +91,10 @@ func TestRules(t *testing.T) {
 			want bool
 		}{
 			{list: `<NODE LogicalOperator="1"><CONDITION PropertyName="fileName" Operator="2" ValueLeft=""/></NODE>`, name: "all", want: true},
-			{list: `<NODE LogicalOperator="1"><CONDITION PropertyName="title" Operator="8" ValueLeft="drive"/></NODE>`, name: "contains", want: true},
-			{list: `<NODE LogicalOperator="1"><CONDITION PropertyName="bpm" Operator="5" ValueLeft="120" ValueRight="125"/></NODE>`, name: "range", want: true},
-			{list: `<NODE LogicalOperator="1"><CONDITION PropertyName="title" Operator="8" ValueLeft="drive"/><CONDITION PropertyName="bpm" Operator="3" ValueLeft="130"/></NODE>`, name: "and", want: false},
-			{list: `<NODE LogicalOperator="2"><CONDITION PropertyName="title" Operator="1" ValueLeft="x"/><CONDITION PropertyName="bpm" Operator="4" ValueLeft="130"/></NODE>`, name: "or", want: true},
+			{list: `<NODE LogicalOperator="1"><CONDITION PropertyName="name" Operator="8" ValueLeft="drive"/></NODE>`, name: "contains", want: true},
+			{list: `<NODE LogicalOperator="1"><CONDITION PropertyName="bpm" Operator="5" ValueLeft="12000" ValueRight="12500"/></NODE>`, name: "range", want: true},
+			{list: `<NODE LogicalOperator="1"><CONDITION PropertyName="name" Operator="8" ValueLeft="drive"/><CONDITION PropertyName="bpm" Operator="3" ValueLeft="13000"/></NODE>`, name: "and", want: false},
+			{list: `<NODE LogicalOperator="2"><CONDITION PropertyName="name" Operator="1" ValueLeft="x"/><CONDITION PropertyName="bpm" Operator="4" ValueLeft="13000"/></NODE>`, name: "or", want: true},
 			{list: `<NODE LogicalOperator="1"><CONDITION PropertyName="myTag" Operator="1" ValueLeft="1"/></NODE>`, name: "unknown", want: false},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -104,6 +104,29 @@ func TestRules(t *testing.T) {
 				}
 				if got := node.match(track); got != tc.want {
 					t.Fatalf("match = %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
+	t.Run("CueColor", func(t *testing.T) {
+		for _, tc := range []struct {
+			cue     masterdb.Cue
+			details int
+			name    string
+			want    byte
+		}{
+			{cue: masterdb.Cue{Color: -1, OutMsec: -1}, name: "memory-plain"},
+			{cue: masterdb.Cue{Color: 255, OutMsec: -1}, name: "memory-255"},
+			{cue: masterdb.Cue{Color: 3, OutMsec: -1}, details: 0x42, name: "memory-yellow", want: 4},
+			{cue: masterdb.Cue{Color: -1, Kind: 1, OutMsec: -1}, details: 0x42, name: "hot"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				b, _ := cueEntries([]masterdb.Cue{tc.cue})
+				if got := int(b[0x34]); got != tc.details {
+					t.Fatalf("details of %#x bytes, want %#x", got, tc.details)
+				}
+				if tc.details > 0 && b[0x3a] != tc.want {
+					t.Fatalf("color %d, want %d", b[0x3a], tc.want)
 				}
 			})
 		}

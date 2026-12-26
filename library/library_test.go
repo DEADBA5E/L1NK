@@ -244,7 +244,7 @@ func TestLibrary(t *testing.T) {
 			{name: "memory-loop", verify: func(t *testing.T, b []byte) {
 				e := b[0x90:]
 				le := binary.LittleEndian
-				if le.Uint32(e) != 0x7c || e[4] != 0 || e[6] != 2 || le.Uint32(e[0x0c:]) != 500 || le.Uint32(e[0x10:]) != 900 || e[0x22] != 3 {
+				if le.Uint32(e) != 0x7c || e[4] != 0 || e[6] != 2 || le.Uint32(e[0x0c:]) != 500 || le.Uint32(e[0x10:]) != 900 || le.Uint32(e[0x20:]) != 0xffffffff {
 					t.Fatalf("memory loop % x", e[:0x40])
 				}
 			}},

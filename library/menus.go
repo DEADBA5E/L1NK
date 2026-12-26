@@ -16,7 +16,7 @@ const (
 	itemAlbum      = 0x02
 	itemAll        = 0xa0
 	itemArtist     = 0x07
-	itemBankTrack  = 0x704
+	itemAutoLoad   = 0x2f
 	itemBitRate    = 0x10
 	itemColor      = 0x13
 	itemComment    = 0x23
@@ -39,21 +39,20 @@ const (
 )
 
 const (
-	bankFolderKind = "a"
-	bankKind       = "b"
-	categoryFold   = "FOLDER"
-	every          = 0xffffffff
-	maxTempoStep   = 6
-	minBankTracks  = 3
-	searchLimit    = 1000
-	sortAlbum      = 3
-	sortArtist     = 2
-	sortBPM        = 4
-	sortKey        = 12
-	sortRating     = 5
-	sortedFlag     = 0x1000000
-	trackFlags     = 0x100
-	unknownName    = "Unknown"
+	autoLoadFlag = 0x100
+	bankSlots    = 8
+	categoryFold = "FOLDER"
+	every        = 0xffffffff
+	maxTempoStep = 6
+	minBankCues  = 3
+	searchLimit  = 1000
+	sortAlbum    = 3
+	sortArtist   = 2
+	sortBPM      = 4
+	sortKey      = 12
+	sortRating   = 5
+	sortedFlag   = 0x1000000
+	unknownName  = "Unknown"
 )
 
 type menuFunc func(*Library, dbserver.Message) []dbserver.Item
@@ -112,6 +111,14 @@ var menus = map[uint16]menuFunc{
 
 func label(s string) string { return "￺" + s + "￻" }
 
+// ! shows reports whether a category is on. A hidden one has 1 in Disable, but DATE ADDED has 5 by default, which
+// ! leaves it out of the first menu only.
+func (l *Library) shows(category string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.ContainsFunc(l.categories, func(c masterdb.Category) bool { return c.Name == category && c.Disable != 1 })
+}
+
 func (l *Library) root(dbserver.Message) []dbserver.Item {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -144,10 +151,17 @@ func lossless(t masterdb.Track) uint32 {
 	return 0
 }
 
+func autoLoad(t masterdb.Track) uint32 {
+	if t.AutoLoadUnset {
+		return 0
+	}
+	return 1
+}
+
 func trackRow(t masterdb.Track, flags, position uint32) dbserver.Item {
 	return dbserver.Item{
 		Artwork: t.ID, Flags: flags, ID: t.ID, Label: t.Title, Label3: t.Key.Name, Number2: KeyCode(t.Key.Name),
-		Number3: t.Key.ID, Number4: uint32(t.BPM), Position: position, Type: itemTitle, Unknown: trackFlags | lossless(t),
+		Number3: t.Key.ID, Number4: uint32(t.BPM), Position: position, Type: itemTitle, Unknown: autoLoad(t)*autoLoadFlag | lossless(t),
 	}
 }
 
@@ -169,21 +183,38 @@ func sortTracks(tracks []masterdb.Track, sort uint32) {
 	slices.SortStableFunc(tracks, trackOrder(sort))
 }
 
+func missingLast(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
+}
+
+func orderNames(a, b string) int { return cmp.Or(missingLast(a == "", b == ""), compareNames(a, b)) }
+
+func orderNumbers[T cmp.Ordered](a, b T) int {
+	var zero T
+	return cmp.Or(missingLast(a == zero, b == zero), cmp.Compare(a, b))
+}
+
 func trackOrder(sort uint32) func(a, b masterdb.Track) int {
 	return func(a, b masterdb.Track) int {
 		switch sort {
 		case 0:
 			return byTitle(a, b)
 		case sortArtist:
-			return cmp.Or(compareNames(a.Artist.Name, b.Artist.Name), byTitleID(a, b))
+			return cmp.Or(orderNames(a.Artist.Name, b.Artist.Name), byTitleID(a, b))
 		case sortAlbum:
-			return cmp.Or(compareNames(a.Album.Name, b.Album.Name), byTitleID(a, b))
+			return cmp.Or(orderNames(a.Album.Name, b.Album.Name), byTitleID(a, b))
 		case sortBPM:
-			return cmp.Or(cmp.Compare(a.BPM, b.BPM), byTitleID(a, b))
+			return cmp.Or(orderNumbers(a.BPM, b.BPM), byTitleID(a, b))
 		case sortRating:
 			return cmp.Or(cmp.Compare(b.Rating, a.Rating), byTitleID(a, b))
 		case sortKey:
-			return cmp.Or(cmp.Compare(KeyCode(a.Key.Name), KeyCode(b.Key.Name)), byTitleID(a, b))
+			return cmp.Or(orderNumbers(KeyCode(a.Key.Name), KeyCode(b.Key.Name)), byTitleID(a, b))
 		}
 		return byTitleID(a, b)
 	}
@@ -227,17 +258,30 @@ func (l *Library) matching(req dbserver.Message) []dbserver.Item {
 	}
 	tracks := l.all(func(t masterdb.Track) bool { return slices.Contains(matches, t.ID) })
 	sortTracks(tracks, req.Arg(1))
-	return rows(tracks, sortFlags(req.Arg(1)), noPosition)
+	return rows(tracks, sortFlags(req.Arg(1)), albumPosition)
 }
+
+func fileName(t masterdb.Track) string {
+	if t.FolderPath == "" {
+		return ""
+	}
+	return filepath.Base(t.FolderPath)
+}
+
+func fileStem(t masterdb.Track) string {
+	return strings.TrimSuffix(fileName(t), filepath.Ext(t.FolderPath))
+}
+
+func trackTitle(t masterdb.Track) string { return t.Title }
 
 func (l *Library) fileNames(req dbserver.Message) []dbserver.Item {
 	tracks := l.all(func(t masterdb.Track) bool { return t.FolderPath != "" })
 	slices.SortStableFunc(tracks, func(a, b masterdb.Track) int {
-		return cmp.Or(compareNames(filepath.Base(a.FolderPath), filepath.Base(b.FolderPath)), cmp.Compare(a.CreatedAt, b.CreatedAt))
+		return cmp.Or(compareNames(fileName(a), fileName(b)), cmp.Compare(a.CreatedAt, b.CreatedAt))
 	})
 	items := rows(tracks, sortFlags(req.Arg(1)), noPosition)
 	for i := range items {
-		items[i].Label = filepath.Base(tracks[i].FolderPath)
+		items[i].Label = fileName(tracks[i])
 	}
 	return items
 }
@@ -256,6 +300,14 @@ func originalArtistOf(t masterdb.Track) masterdb.Named { return t.OriginalArtist
 
 func remixerOf(t masterdb.Track) masterdb.Named { return t.Remixer }
 
+func namedRow(n masterdb.Named, typ uint32) dbserver.Item {
+	it := dbserver.Item{ID: n.ID, Label: n.Name, Type: typ}
+	if typ == itemAlbum {
+		it.Artwork = n.ID
+	}
+	return it
+}
+
 func (l *Library) named(typ uint32, name nameFunc, keep func(masterdb.Track) bool) (items []dbserver.Item, unnamed bool) {
 	seen := map[uint32]bool{}
 	for _, t := range l.all(keep) {
@@ -268,11 +320,7 @@ func (l *Library) named(typ uint32, name nameFunc, keep func(masterdb.Track) boo
 			continue
 		}
 		seen[n.ID] = true
-		it := dbserver.Item{ID: n.ID, Label: n.Name, Type: typ}
-		if typ == itemAlbum {
-			it.Artwork = n.ID
-		}
-		items = append(items, it)
+		items = append(items, namedRow(n, typ))
 	}
 	slices.SortStableFunc(items, func(a, b dbserver.Item) int { return cmp.Or(compareNames(a.Label, b.Label), idText(a.ID, b.ID)) })
 	return items, unnamed
@@ -304,12 +352,12 @@ func within(req dbserver.Message, by []nameFunc) func(masterdb.Track) bool {
 
 func allRow() dbserver.Item { return dbserver.Item{ID: every, Label: label("ALL"), Type: itemAll} }
 
-// ! listWithin starts with ALL when there is more than one row to choose from, then a row for tracks without a name.
+// ! listWithin starts with ALL when there is more than one row to choose from, and ends with a row for tracks without a name.
 func listWithin(typ uint32, name nameFunc, by ...nameFunc) menuFunc {
 	return func(l *Library, req dbserver.Message) []dbserver.Item {
 		items, unnamed := l.named(typ, name, within(req, by))
 		if unnamed {
-			items = slices.Insert(items, 0, dbserver.Item{Label: unknownName, Type: typ})
+			items = append(items, dbserver.Item{Label: unknownName, Type: typ})
 		}
 		if len(items) > 1 {
 			items = slices.Insert(items, 0, allRow())
@@ -363,7 +411,8 @@ func (l *Library) values(value func(masterdb.Track) uint32) []uint32 {
 func roundTempo(bpm int) int { return (bpm + 50) / 100 * 100 }
 
 func (l *Library) bpms(dbserver.Message) []dbserver.Item {
-	return distinct(l.values(func(t masterdb.Track) uint32 { return uint32(roundTempo(t.BPM)) }), itemTempo, false)
+	tempos := l.values(func(t masterdb.Track) uint32 { return uint32(roundTempo(t.BPM)) })
+	return distinct(slices.DeleteFunc(tempos, func(bpm uint32) bool { return bpm == 0 }), itemTempo, false)
 }
 
 func (l *Library) tempoRanges(dbserver.Message) []dbserver.Item {
@@ -383,7 +432,7 @@ func inTempoRange(t masterdb.Track, req dbserver.Message) bool {
 }
 
 func (l *Library) ratings(dbserver.Message) []dbserver.Item {
-	return distinct(l.values(func(t masterdb.Track) uint32 { return uint32(t.Rating) }), itemRating, false)
+	return distinct(l.values(func(t masterdb.Track) uint32 { return uint32(t.Rating) }), itemRating, true)
 }
 
 func (l *Library) decades(dbserver.Message) []dbserver.Item {
@@ -474,15 +523,9 @@ func (l *Library) colorList(dbserver.Message) []dbserver.Item {
 var keyNames = [25]string{"", "Abm", "B", "Ebm", "F#", "Bbm", "Db", "Fm", "Ab", "Cm", "Eb", "Gm", "Bb", "Dm", "F", "Am", "C", "Em", "G", "Bm", "D", "F#m", "A", "Dbm", "E"}
 
 func (l *Library) keyList(dbserver.Message) []dbserver.Item {
-	present := map[uint32]bool{}
-	for _, t := range l.all(nil) {
-		present[KeyCode(t.Key.Name)] = true
-	}
 	var items []dbserver.Item
 	for code := uint32(1); code <= 24; code++ {
-		if present[code] {
-			items = append(items, dbserver.Item{ID: code, Label: keyNames[code], Type: itemKey})
-		}
+		items = append(items, dbserver.Item{ID: code, Label: keyNames[code], Type: itemKey})
 	}
 	return items
 }
@@ -522,6 +565,7 @@ func (l *Library) keyNeighbors(req dbserver.Message) []dbserver.Item {
 	return items
 }
 
+// ! keyTracks lists every track when none has the keys asked for, as rekordbox does.
 func (l *Library) keyTracks(req dbserver.Message) []dbserver.Item {
 	code, distance := req.Arg(2), req.Arg(3)
 	if code < 1 || code > 24 {
@@ -529,6 +573,9 @@ func (l *Library) keyTracks(req dbserver.Message) []dbserver.Item {
 	}
 	keys := neighbors(code, min(distance, 2))
 	tracks := l.all(func(t masterdb.Track) bool { return slices.Contains(keys, KeyCode(t.Key.Name)) })
+	if len(tracks) == 0 {
+		tracks = l.all(nil)
+	}
 	sortTracks(tracks, req.Arg(1))
 	return rows(tracks, sortFlags(req.Arg(1)), noPosition)
 }
@@ -585,7 +632,6 @@ func (l *Library) smartRows(list string, sort uint32) []dbserver.Item {
 		return []dbserver.Item{}
 	}
 	tracks := l.all(node.match)
-	slices.SortStableFunc(tracks, func(a, b masterdb.Track) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
 	position := map[uint32]uint32{}
 	for i, t := range tracks {
 		position[t.ID] = uint32(i + 1)
@@ -665,13 +711,17 @@ func (l *Library) hotCueBanks(req dbserver.Message) []dbserver.Item {
 		if b.ParentID != req.Arg(1) {
 			continue
 		}
-		kind := bankKind
+		typ := uint32(itemHotCueBank)
 		if b.Attribute == masterdb.AttributeFolder {
-			kind = bankFolderKind
+			typ = itemFolder
 		}
-		items = append(items, dbserver.Item{ID: b.ID, Label: b.Name, Label2: kind, Position: uint32(b.Seq), Type: itemHotCueBank})
+		items = append(items, dbserver.Item{ID: b.ID, Label: b.Name, Position: uint32(b.Seq), Type: typ})
 	}
 	return items
+}
+
+func firstCues(cues []masterdb.BankCue, limit uint32) []masterdb.BankCue {
+	return cues[:min(len(cues), int(max(limit, minBankCues)))]
 }
 
 func (l *Library) bankTracks(source Banker, bank, limit uint32) []dbserver.Item {
@@ -680,14 +730,12 @@ func (l *Library) bankTracks(source Banker, bank, limit uint32) []dbserver.Item 
 		return []dbserver.Item{}
 	}
 	items := []dbserver.Item{}
-	for _, c := range cues[:min(len(cues), int(max(limit, minBankTracks)))] {
+	for _, c := range firstCues(cues, limit) {
 		t, err := l.track(c.ContentID)
 		if err != nil {
 			continue
 		}
-		it := trackRow(t, 0, uint32(c.TrackNo))
-		it.Label2, it.Number, it.Type = t.Artist.Name, t.Artist.ID, itemBankTrack
-		items = append(items, it)
+		items = append(items, trackRow(t, 0, uint32(c.TrackNo)))
 	}
 	return items
 }

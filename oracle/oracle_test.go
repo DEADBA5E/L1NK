@@ -12,6 +12,8 @@ import (
 	"github.com/DEADBA5E/L1NK/oracle"
 )
 
+const probeWidth = 3
+
 func TestRekordbox(t *testing.T) {
 	if testing.Short() {
 		t.Skip("probes a running rekordbox")
@@ -33,7 +35,7 @@ func TestRekordbox(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want := oracle.Probe(rb, tc.device, tc.playlist)
+				want := oracle.Probe(rb, tc.device, tc.playlist, probeWidth)
 				_ = rb.Close()
 				home, err := os.UserHomeDir()
 				if err != nil {
@@ -57,7 +59,7 @@ func TestRekordbox(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer c.Close()
-				diffs, excused := oracle.Diff(want, oracle.Probe(c, tc.device, tc.playlist))
+				diffs, excused := oracle.Diff(want, oracle.Probe(c, tc.device, tc.playlist, probeWidth))
 				for _, d := range excused {
 					t.Logf("known: %s: %s", d.Key, d.Detail)
 				}

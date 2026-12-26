@@ -29,9 +29,15 @@ func TestDiff(t *testing.T) {
 			},
 			{
 				excused: 1,
-				got:     oracle.Record{Items: [][]any{row(2, "Same"), row(1, "Same")}, Request: "0x001004"},
+				got:     oracle.Record{Args: []any{0.0, 1.0}, Items: [][]any{row(2, "Same"), row(1, "Same")}, Request: "0x001004"},
 				name:    "tie-excused",
-				want:    oracle.Record{Items: [][]any{row(1, "Same"), row(2, "Same")}, Request: "0x001004"},
+				want:    oracle.Record{Args: []any{0.0, 1.0}, Items: [][]any{row(1, "Same"), row(2, "Same")}, Request: "0x001004"},
+			},
+			{
+				diffs: 1,
+				got:   oracle.Record{Args: []any{0.0, 0.0}, Items: [][]any{row(2, "Same"), row(1, "Same")}, Request: "0x001004"},
+				name:  "tie-in-default-order",
+				want:  oracle.Record{Args: []any{0.0, 0.0}, Items: [][]any{row(1, "Same"), row(2, "Same")}, Request: "0x001004"},
 			},
 			{
 				diffs: 1,

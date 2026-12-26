@@ -171,6 +171,13 @@ github.com/DEADBA5E/L1NK/internal/command
       sync-nothing
       two-sources
       watch-argument
+github.com/DEADBA5E/L1NK/internal/emu
+  TestScreen
+    Find
+      abbreviated
+      beside-an-icon
+      exact
+      lookalike
 github.com/DEADBA5E/L1NK/internal/emu_test
   TestNumbers [slow]
     Assigned
@@ -398,6 +405,11 @@ github.com/DEADBA5E/L1NK/library
       letters
       punctuation-before-accent
       space-after-letters
+    CueColor
+      hot
+      memory-255
+      memory-plain
+      memory-yellow
     Entries
       bpm-order
       playlist-order
@@ -664,7 +676,43 @@ github.com/DEADBA5E/L1NK/oracle_test
       missing
       reordered
       tie-excused
+      tie-in-default-order
       tie-with-changed-reply
+  TestGolden
+    All
+      requests
+    Data
+      analysis
+      artwork
+      cues
+      metadata
+      track-info
+    Menu
+      album
+      artist
+      bitrate
+      bpm
+      color
+      date-added
+      file-name
+      genre
+      hot-cue-bank
+      key
+      label
+      matching
+      original-artist
+      playlist
+      rating
+      remixer
+      root
+      search
+      sort
+      time
+      track
+      year
+  TestGoldenHidden
+    Categories
+      hidden
   TestRekordbox [slow]
     Probe
       player1

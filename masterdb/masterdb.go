@@ -39,6 +39,7 @@ type Track struct {
 	Album            Named
 	AnalysisDataPath string
 	Artist           Named
+	AutoLoadUnset    bool
 	BPM              int
 	BitRate          int
 	ColorID          uint32
@@ -60,6 +61,7 @@ type Track struct {
 	ReleaseYear      int
 	Remixer          Named
 	SampleRate       int
+	StockDate        string
 	Title            string
 	TrackNo          int
 }
@@ -101,6 +103,8 @@ type Entry struct {
 	TrackNo    int
 }
 
+// ! A Cue's Color is a memory cue's: an index into the colors, or -1 or 255 for none. A hot cue's is its ColorTableIndex, or
+// ! 0 for the default of its slot.
 type Cue struct {
 	ActiveLoop      int
 	Color           int
@@ -218,7 +222,8 @@ const trackQuery = `SELECT c.ID, COALESCE(c.Title, ''),
 	COALESCE(c.Length, 0), COALESCE(c.BitRate, 0), COALESCE(c.SampleRate, 0), COALESCE(c.FileSize, 0),
 	COALESCE(c.Rating, 0), COALESCE(c.ColorID, ''), COALESCE(c.ReleaseYear, 0), COALESCE(c.DateCreated, ''),
 	COALESCE(c.FolderPath, ''), COALESCE(c.AnalysisDataPath, ''), COALESCE(c.ImagePath, ''),
-	COALESCE(c.created_at, ''), COALESCE(c.FileType, 0), COALESCE(c.TrackNo, 0), COALESCE(c.DJPlayCount, 0)
+	COALESCE(c.created_at, ''), COALESCE(c.FileType, 0), COALESCE(c.TrackNo, 0), COALESCE(c.DJPlayCount, 0),
+	COALESCE(c.HotCueAutoLoad, '') = '', COALESCE(c.StockDate, '')
 	FROM djmdContent c
 	LEFT JOIN djmdArtist ar ON ar.ID = c.ArtistID AND COALESCE(ar.rb_local_deleted, 0) = 0
 	LEFT JOIN djmdAlbum al ON al.ID = c.AlbumID AND COALESCE(al.rb_local_deleted, 0) = 0
@@ -237,7 +242,7 @@ func scanTrack(rows *sql.Rows) (Track, error) {
 		&ids[4], &t.Key.Name, &ids[5], &t.Label.Name, &ids[6], &t.Remixer.Name, &ids[7], &t.OriginalArtist.Name,
 		&t.Comment, &t.BPM, &t.Length, &t.BitRate, &t.SampleRate, &t.FileSize, &t.Rating, &ids[8], &t.ReleaseYear,
 		&date, &t.FolderPath, &t.AnalysisDataPath, &t.ImagePath, &t.CreatedAt, &t.FileType, &t.TrackNo,
-		&t.PlayCount); err != nil {
+		&t.PlayCount, &t.AutoLoadUnset, &t.StockDate); err != nil {
 		return t, errors.Wrap(err, "masterdb: track")
 	}
 	err := parseIDs([]*uint32{&t.ID, &t.Artist.ID, &t.Album.ID, &t.Genre.ID, &t.Key.ID, &t.Label.ID, &t.Remixer.ID,
@@ -254,7 +259,7 @@ func scanTrack(rows *sql.Rows) (Track, error) {
 }
 
 func (l *Library) Tracks() ([]Track, error) {
-	rows, err := l.db.Query(trackQuery + ` ORDER BY CAST(c.ID AS INTEGER)`)
+	rows, err := l.db.Query(trackQuery + ` ORDER BY c.rowid`)
 	if err != nil {
 		return nil, errors.Wrap(err, "masterdb: tracks")
 	}
@@ -488,7 +493,7 @@ func (l *Library) HotCueBanks() ([]HotCueBank, error) {
 func (l *Library) BankCues(bankID uint32) ([]BankCue, error) {
 	rows, err := l.db.Query(`SELECT s.ContentID, COALESCE(s.TrackNo, 0), COALESCE(s.InMsec, 0), COALESCE(s.OutMsec, -1),
 		COALESCE(s.InMpegFrame, 0), COALESCE(s.InMpegAbs, 0), COALESCE(s.OutMpegFrame, 0), COALESCE(s.OutMpegAbs, 0),
-		COALESCE(s.Color, 0), COALESCE(s.ColorTableIndex, 0), COALESCE(s.Comment, '') FROM djmdSongHotCueBanklist s
+		COALESCE(s.Color, -1), COALESCE(s.ColorTableIndex, 0), COALESCE(s.Comment, '') FROM djmdSongHotCueBanklist s
 		JOIN djmdContent c ON c.ID = s.ContentID AND COALESCE(c.rb_local_deleted, 0) = 0
 		WHERE s.HotCueBanklistID = ? AND COALESCE(s.rb_local_deleted, 0) = 0 ORDER BY s.TrackNo`,
 		strconv.FormatUint(uint64(bankID), 10))
@@ -586,7 +591,7 @@ type cueRow struct {
 func (l *Library) cueRows(trackID uint32) ([]cueRow, error) {
 	rows, err := l.db.Query(`SELECT ID, COALESCE(Kind, 0), COALESCE(InMsec, 0), COALESCE(OutMsec, -1),
 		COALESCE(InFrame, 0), COALESCE(InMpegFrame, 0), COALESCE(InMpegAbs, 0), COALESCE(OutFrame, 0),
-		COALESCE(OutMpegFrame, 0), COALESCE(OutMpegAbs, 0), COALESCE(Color, 0), COALESCE(ColorTableIndex, 0),
+		COALESCE(OutMpegFrame, 0), COALESCE(OutMpegAbs, 0), COALESCE(Color, -1), COALESCE(ColorTableIndex, 0),
 		COALESCE(ActiveLoop, 0), COALESCE(Comment, ''), created_at
 		FROM djmdCue WHERE ContentID = ? AND COALESCE(rb_local_deleted, 0) = 0 ORDER BY created_at, Kind, InMsec`,
 		strconv.FormatUint(uint64(trackID), 10))

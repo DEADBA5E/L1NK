@@ -105,6 +105,9 @@ func (c *Client) exchange(m Message, replies int) ([]Message, error) {
 		if err != nil {
 			return out, err
 		}
+		if r.TxID != m.TxID {
+			continue
+		}
 		out = append(out, r)
 		if replies < 0 && r.Type == TypeFooter {
 			break

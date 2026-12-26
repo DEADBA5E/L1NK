@@ -50,7 +50,7 @@ var schema = []string{
 		BPM INTEGER, Length INTEGER, BitRate INTEGER, Commnt TEXT, Rating INTEGER, ReleaseYear INTEGER, RemixerID TEXT,
 		LabelID TEXT, OrgArtistID TEXT, KeyID TEXT, ColorID TEXT, ImagePath TEXT, AnalysisDataPath TEXT, FileSize INTEGER,
 		SampleRate INTEGER, DateCreated TEXT, rb_local_deleted TINYINT(1) DEFAULT 0, created_at TEXT, FileType INTEGER,
-		TrackNo INTEGER, DJPlayCount INTEGER)`,
+		TrackNo INTEGER, DJPlayCount INTEGER, HotCueAutoLoad TEXT, StockDate TEXT)`,
 	`CREATE TABLE djmdArtist (ID TEXT PRIMARY KEY, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
 	`CREATE TABLE djmdAlbum (ID TEXT PRIMARY KEY, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0, ImagePath TEXT)`,
 	`CREATE TABLE djmdGenre (ID TEXT PRIMARY KEY, Name TEXT, rb_local_deleted TINYINT(1) DEFAULT 0)`,
