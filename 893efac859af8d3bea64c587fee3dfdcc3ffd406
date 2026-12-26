@@ -1,0 +1,11 @@
+{
+  "base": "5310f80eb71340b0af7f59f77ab3301d65fa8cf9",
+  "commit": "7d0339253733d1e5d87ef023b5fbeeee62094046",
+  "cost_usd": 0.9579470000000001,
+  "findings": [],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Adds a read-only .cdb library source and splits the CLI into serve, sync and watch commands. I found no problems in the repository code, and the change looks safe from there. I couldn't read the CDB v0.2.0 module, so its hot-cue numbering, playlist kinds and read-only open are unchecked. I ran no tests.",
+  "tree": "893efac859af8d3bea64c587fee3dfdcc3ffd406",
+  "version": 1
+}

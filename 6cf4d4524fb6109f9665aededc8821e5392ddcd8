@@ -1,0 +1,24 @@
+{
+  "base": "5310f80eb71340b0af7f59f77ab3301d65fa8cf9",
+  "commit": "f2268b2d11dc142026561d14b2ca059f68fcd7c7",
+  "cost_usd": 0.844657,
+  "findings": [
+    {
+      "file": "cdbsource/cdbsource.go",
+      "line": 290,
+      "message": "For an album ID, Artwork picks only the first track on that album and looks up that track's artwork. If that track has no artwork_files row but a later track on the album does, the album shows no cover on players. Try each of the album's tracks until one has artwork, and add an album-ID case to the test, which only covers track IDs.",
+      "severity": "advice"
+    },
+    {
+      "file": "internal/command/serve.go",
+      "line": 177,
+      "message": "Any folder containing an index.json is treated as an l1nk catalog before source.Resolve looks for a .cdb. A music folder with a .cdb and an unrelated index.json therefore fails to parse or serves an empty catalog instead of its library. Check for a .cdb first, or confirm the file is really a catalog, and test a folder that has both.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Adds serving of .cdb libraries through a new Source and replaces the flag-only CLI with serve, sync and watch commands. I found no blocking problems, only two edge cases. The pinned CDB module was not readable here, so its field encodings (hot cue numbers, ratings, key format) and the CDB cli/source helpers are unchecked.",
+  "tree": "6cf4d4524fb6109f9665aededc8821e5392ddcd8",
+  "version": 1
+}
