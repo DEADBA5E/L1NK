@@ -224,7 +224,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) error {
 
 func render(req Message, menu []Item) []Message {
 	offset, limit := int(req.Arg(1)), int(req.Arg(2))
-	out := []Message{{Args: []Field{Number(1), Number(0)}, TxID: req.TxID, Type: TypeHeader}}
+	out := []Message{{Args: []Field{Number(1), Number(req.Arg(1))}, TxID: req.TxID, Type: TypeHeader}}
 	for i := offset; i < len(menu) && i < offset+limit; i++ {
 		out = append(out, menu[i].Message(req.TxID))
 	}

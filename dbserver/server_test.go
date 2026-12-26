@@ -169,6 +169,9 @@ func TestServer(t *testing.T) {
 				if len(page) != 4 || page[0].Type != dbserver.TypeHeader || page[3].Type != dbserver.TypeFooter {
 					t.Fatalf("render %+v", page)
 				}
+				if page[0].Arg(1) != 1 {
+					t.Fatalf("header %+v, want the page's first row", page[0])
+				}
 				if page[1].Arg(1) != 2 || page[1].Args[3].String != "Two" || page[2].Arg(6) != 1 {
 					t.Fatalf("items %+v %+v", page[1], page[2])
 				}

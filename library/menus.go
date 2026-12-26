@@ -37,6 +37,7 @@ const (
 const (
 	allAlbums    = 0xffffffff
 	categoryFold = "FOLDER"
+	noAlbum      = "UNKNOWN"
 	searchLimit  = 1000
 	sortAlbum    = 3
 	sortArtist   = 2
@@ -238,7 +239,11 @@ func (l *Library) genreArtists(req dbserver.Message) []dbserver.Item {
 
 func (l *Library) artistAlbums(req dbserver.Message) []dbserver.Item {
 	artist := req.Arg(2)
-	return l.named(albumOf, itemAlbum, true, func(t masterdb.Track) bool { return t.Artist.ID == artist })
+	items := l.named(albumOf, itemAlbum, true, func(t masterdb.Track) bool { return t.Artist.ID == artist })
+	if len(l.all(func(t masterdb.Track) bool { return t.Artist.ID == artist && t.Album.ID == 0 })) > 0 {
+		items = append(items, dbserver.Item{Label: noAlbum, Type: itemAlbum})
+	}
+	return items
 }
 
 func byAlbumOrder(tracks []masterdb.Track) {
