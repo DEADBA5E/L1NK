@@ -10,10 +10,12 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/DEADBA5E/L1NK/cabinet"
+	"github.com/cockroachdb/errors"
 )
 
 func testCabinet(t *testing.T) *cabinet.Cabinet {
@@ -171,5 +173,43 @@ func TestControlLink(t *testing.T) {
 		if _, ok := other.tx.get("127.0.0.1"); ok {
 			t.Fatal("a second link shares the first one's keys")
 		}
+	})
+
+	t.Run("ClosesWhenStopped", func(t *testing.T) {
+		stopped := newLink(cab, func(string) {})
+		stopped.port = l.port
+		ln, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancel(ctx)
+		defer stop()
+		go func() { _ = stopped.serve(ctx, ln) }()
+		conn, err := net.Dial("tcp4", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		prefixed(t, conn)
+		tc := tls.Client(conn, cab.ClientConfig())
+		if err := tc.HandshakeContext(ctx); err != nil {
+			t.Fatal(err)
+		}
+		answered()
+		stop()
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if _, err := tc.Read(make([]byte, 1)); errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Error("the player's link stayed open")
+		}
+		dialing := true
+		for deadline := time.Now().Add(5 * time.Second); dialing && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			stopped.mu.Lock()
+			dialing = stopped.dialing["127.0.0.1"]
+			stopped.mu.Unlock()
+		}
+		if dialing {
+			t.Error("L1NK's own link stayed open")
+		}
+		closes <- struct{}{}
 	})
 }

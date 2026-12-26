@@ -284,6 +284,8 @@ func (l *controlLink) dial(ctx context.Context, host string) {
 		return
 	}
 	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 	if _, err := conn.Write([]byte{0x01}); err != nil {
 		trace("control dial " + addr + " prefix failed: " + err.Error())
 		return
@@ -351,6 +353,8 @@ func (l *controlLink) serve(ctx context.Context, ln net.Listener) error {
 func (l *controlLink) handle(ctx context.Context, conn net.Conn) {
 	trace, cab := l.trace, l.cab
 	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 	prefix := make([]byte, 1)
 	if _, err := io.ReadFull(conn, prefix); err != nil {
 		trace("control prefix from " + conn.RemoteAddr().String() + " failed: " + err.Error())
