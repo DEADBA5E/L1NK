@@ -49,6 +49,10 @@ func TestTurn(t *testing.T) {
 			{heard: []packet{
 				{at: 0, typ: typeSettingsQuery}, {at: 4 * time.Second, typ: typeSettingsQuery}, {at: 8 * time.Second, typ: typeSettingsQuery}, {at: 12 * time.Second, typ: typeSettingsQuery},
 			}, name: "gives-up", number: 41, want: []time.Duration{3 * time.Second, 7 * time.Second, 11 * time.Second}},
+			{heard: []packet{
+				{at: 0, typ: typeSettingsQuery}, {at: 4 * time.Second, typ: typeSettingsQuery}, {at: 8 * time.Second, typ: typeSettingsQuery}, {at: 12 * time.Second, typ: typeSettingsQuery},
+				{at: 45 * time.Second, typ: typeSettingsQuery},
+			}, name: "back-later", number: 41, want: []time.Duration{3 * time.Second, 7 * time.Second, 11 * time.Second, 48 * time.Second}},
 			{heard: []packet{{at: 0, typ: typeNameQuery}}, name: "wired", number: 17, want: []time.Duration{3 * time.Second}},
 			{heard: []packet{{at: 0, typ: typeNameQuery}}, name: "wired-by-number", number: 18, want: []time.Duration{6 * time.Second}},
 			{heard: []packet{{at: 0, typ: typeNameQuery}}, name: "wlan-not-opened", number: 41},
@@ -58,7 +62,7 @@ func TestTurn(t *testing.T) {
 				player, start := netip.MustParseAddr("10.0.0.2"), time.Unix(3000, 0)
 				m := newMeetings(tc.number)
 				var got []time.Duration
-				for at := time.Duration(0); at <= 20*time.Second; at += time.Second {
+				for at := time.Duration(0); at <= time.Minute; at += time.Second {
 					for _, p := range tc.heard {
 						if p.at == at {
 							m.heard(start.Add(at), p.typ, player)

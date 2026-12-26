@@ -56,6 +56,7 @@ github.com/DEADBA5E/L1NK
       forgotten
       just-met
     Rejoin
+      back-later
       forgotten
       forgotten-again
       forgotten-by-number
@@ -125,6 +126,11 @@ github.com/DEADBA5E/L1NK/dbserver_test
       menu
       rekordbox-empty
       setup
+github.com/DEADBA5E/L1NK/export
+  TestHistory
+    Number
+      newest-first
+      none
 github.com/DEADBA5E/L1NK/export_test
   TestExport
     Cues

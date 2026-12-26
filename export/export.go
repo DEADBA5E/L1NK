@@ -78,10 +78,7 @@ func OpenFS(fsys fs.FS, dir string) (*Source, error) {
 	for _, r := range t[tableHistoryLists] {
 		s.histories = append(s.histories, masterdb.History{ID: r.u32(0), Name: r.str(0x04)})
 	}
-	slices.SortFunc(s.histories, func(a, b masterdb.History) int { return cmp.Compare(a.ID, b.ID) })
-	for i := range s.histories {
-		s.histories[i].Seq = i + 1
-	}
+	numberHistories(s.histories)
 	named := func(m map[uint32]string, id uint32) masterdb.Named {
 		if id == 0 {
 			return masterdb.Named{}
@@ -174,6 +171,14 @@ func (s *Source) Colors() ([]masterdb.Color, error) { return slices.Clone(s.colo
 
 func (s *Source) Entries(playlistID uint32) ([]masterdb.Entry, error) {
 	return slices.Clone(s.entries[playlistID]), nil
+}
+
+// ! numberHistories puts the newest first, as an export numbers its histories in the order they were played.
+func numberHistories(histories []masterdb.History) {
+	slices.SortFunc(histories, func(a, b masterdb.History) int { return cmp.Compare(b.ID, a.ID) })
+	for i := range histories {
+		histories[i].Seq = len(histories) - i
+	}
 }
 
 func (s *Source) Histories() ([]masterdb.History, error) { return slices.Clone(s.histories), nil }

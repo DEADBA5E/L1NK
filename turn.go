@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	rejoinQuiet  = 30 * time.Second
 	rejoinTries  = 3
 	rejoinWait   = 2 * KeepAlive
 	turnInterval = 250 * time.Millisecond
@@ -25,6 +26,7 @@ func untilTurn(now time.Time, number byte) time.Duration {
 }
 
 type meeting struct {
+	left  time.Time
 	since time.Time
 	tries int
 }
@@ -57,7 +59,7 @@ func (m *meetings) heard(now time.Time, typ byte, from netip.Addr) {
 	case typ == typeMediaQuery:
 		delete(m.players, from)
 	case typ != m.asks:
-	case p == nil:
+	case p == nil || !p.left.IsZero() && now.Sub(p.left) >= rejoinQuiet:
 		m.players[from] = &meeting{since: now}
 	case p.since.IsZero():
 		p.since = now
@@ -72,7 +74,7 @@ func (m *meetings) forgotten(now time.Time) []netip.Addr {
 		if p.since.IsZero() || p.tries == rejoinTries || now.Sub(p.since) < m.wait {
 			continue
 		}
-		p.since = time.Time{}
+		p.left, p.since = now, time.Time{}
 		p.tries++
 		out = append(out, addr)
 	}
