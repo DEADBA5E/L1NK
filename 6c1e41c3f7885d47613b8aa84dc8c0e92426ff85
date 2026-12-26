@@ -1,18 +1,18 @@
 {
   "base": "298ee54e1bd3785f6745f0cef025cd992878df12",
   "commit": "c8500d489a855b167a8e7a65a7399d172f519d96",
-  "cost_usd": 0.8377057000000001,
+  "cost_usd": 1.1496642000000001,
   "findings": [
     {
-      "file": "rekordbox.go",
-      "line": 199,
-      "message": "No test covers moving in rekordbox or encrypted mode: testMove only runs Announcer.Serve with Rekordbox false, and the Clash cases only exercise the numberClash struct. A regression in this separate rbDiscover path, which is the one that triggers closing an OMNIS-DUO's encrypted links on a move, would go unnoticed; run Move for both modes, as Leave already does.",
+      "file": "number_test.go",
+      "line": 339,
+      "message": "testMove only runs the CDJ announcer, but rekordbox and encrypted modes detect a clash in separate code (rbDiscover, with its own packet length check and offset). Nothing would fail if that path stopped returning errNumberTaken, and it is the path the encrypted-link commit relies on. Run Move for both modes, as Leave already does.",
       "severity": "advice"
     }
   ],
   "reviewed": true,
-  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
-  "summary": "L1NK now picks a free device number, moves when another device clashes with it, says goodbye on stop, and closes encrypted links when it stops or moves. I found no incorrect behavior from reading the code (I ran no tests), only a gap in test coverage.",
+  "reviewer": "claude claude-opus-5-6",
+  "summary": "L1NK now picks a free device number, moves on a clash, says goodbye on stop, sends from its chosen interface address, and closes encrypted links when it stops or moves. I found no correctness problems from reading the code (tests were not run); the one gap is test coverage of the move in rekordbox mode.",
   "tree": "6c1e41c3f7885d47613b8aa84dc8c0e92426ff85",
   "version": 1
 }
