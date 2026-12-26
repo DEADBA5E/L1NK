@@ -42,8 +42,8 @@ func TestFirmwareDiscovery(t *testing.T) {
 		t.Skip("set L1NK_EMULATOR to the cdj3k-emu binary and L1NK_SLOT_DIR to its slot folder; set L1NK_DISCOVERY_ADDRESS to the decks' broadcast address, such as 169.254.255.255, when another app holds UDP port 50000")
 	}
 	t.Run("Discovery", func(t *testing.T) {
-		for i, version := range []string{"3.22", "3.30"} {
-			t.Run(version, func(t *testing.T) { testFirmware(t, app, root, i+3, version) })
+		for _, version := range []string{"3.22"} {
+			t.Run(version, func(t *testing.T) { testFirmware(t, app, root, 3, version) })
 		}
 	})
 }

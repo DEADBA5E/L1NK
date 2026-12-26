@@ -120,6 +120,7 @@ func TestAnnouncer(t *testing.T) {
 			{name: "number", packet: func(a *l1nk.Announcer) []byte { return l1nk.NumberPacket(a, 3) }, want: []byte{1, 3, 0, 50, 192, 0, 2, 10, 2, 0, 0, 0, 0, 1, 0x11, 3, 4, 1}},
 			{name: "keepalive", packet: func(a *l1nk.Announcer) []byte { return l1nk.KeepAlivePacket(a, 5) }, want: []byte{1, 3, 0, 54, 0x11, 1, 2, 0, 0, 0, 0, 1, 192, 0, 2, 10, 5, 1, 0, 0, 4, 0x88}},
 			{name: "status", packet: l1nk.StatusPacket, want: []byte{1, 1, 0x11, 0, 0x14, 0x11, 0, 0, 0xc0, 0, 0x10, 0, 0, 0, 0, 0, 0, 0, 0x10, 0, 0, 0, 9, 0xff, 0}},
+			{name: "rekordbox-link", packet: l1nk.SyncInfoPacket, want: append([]byte{1, 1, 0x11, 0, 36, 0x11, 4, 0, 0, 0x12, 0x34, 0x56, 0x78, 0, 0, 0, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1}, make([]byte, 15)...)},
 			{name: "name", packet: l1nk.NamePacket, want: append([]byte{0x11, 1, 0, 0, 0, 'L', 0, '1', 0, 'N', 0, 'K'}, make([]byte, 248)...)},
 		} {
 			t.Run(tc.name, func(t *testing.T) {

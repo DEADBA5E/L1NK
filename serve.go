@@ -33,7 +33,7 @@ const (
 const (
 	FirstCDJ       = 0x11
 	FirstRekordbox = rekordboxDevice
-	LastCDJ        = 0x14
+	LastCDJ        = 0x12
 	LastRekordbox  = rekordboxLastDevice
 	portmapPort    = 111
 )
@@ -56,6 +56,12 @@ func (m Mode) check(cabinet string) error {
 
 func (m Mode) rekordbox() bool {
 	return m == ModeRekordbox || m == ModeEncrypted
+}
+
+// ! joinsAsRekordbox is also true for a WLAN number in cdj mode: a CDJ-3000 lists a source that joins
+// ! as a CDJ does there, but doesn't open it.
+func (m Mode) joinsAsRekordbox(number byte) bool {
+	return m.rekordbox() || number >= FirstRekordbox
 }
 
 type Config struct {
@@ -137,11 +143,22 @@ func (t tracer) Handle(ctx context.Context, req dbserver.Message) (dbserver.Repl
 	return reply, err
 }
 
+// ! Serve picks a free device number unless cfg.Number is set, and moves to another if a device joins with the same one.
 func Serve(ctx context.Context, cfg Config) error {
-	trace := cfg.Trace
-	if trace == nil {
-		trace = func(string) {}
+	if cfg.Trace == nil {
+		cfg.Trace = func(string) {}
 	}
+	for {
+		err := serve(ctx, cfg)
+		if !errors.Is(err, errNumberTaken) {
+			return err
+		}
+		cfg.Trace("moving to another device number")
+	}
+}
+
+func serve(ctx context.Context, cfg Config) error {
+	trace := cfg.Trace
 	if err := cfg.Mode.check(cfg.Cabinet); err != nil {
 		return err
 	}
@@ -153,10 +170,7 @@ func Serve(ctx context.Context, cfg Config) error {
 		ip := link.Addr.As4()
 		link.MAC = [6]byte{0x02, 0x00, ip[0], ip[1], ip[2], ip[3]}
 	}
-	cfg.Number = cmp.Or(cfg.Number, FirstCDJ)
-	if cfg.Mode.rekordbox() && (cfg.Number < rekordboxDevice || cfg.Number > rekordboxLastDevice) {
-		cfg.Number = rekordboxDevice
-	}
+	pool := automaticNumbers(cfg.Mode, cfg.Number)
 	lib := &library.Library{Share: cfg.Share, Source: cfg.Source, Trace: trace, Waveforms: cfg.Waveforms}
 	if lib.Source == nil && cfg.Export != "" {
 		src, remote, err := openExport(link.Addr, cfg.Export)
@@ -209,46 +223,59 @@ func Serve(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return errors.Wrap(err, "l1nk: discovery port")
 	}
+	defer discovery.Close()
 	var announce *net.UDPConn
 	if discoveryAddr != "0.0.0.0" && discoveryAddr != addr {
 		if c, err := shared.ListenPacket(ctx, "udp4", net.JoinHostPort(addr, strconv.Itoa(DiscoveryPort))); err == nil {
 			announce = c.(*net.UDPConn)
+			defer announce.Close()
 		}
 	}
 	media, err := shared.ListenPacket(ctx, "udp4", net.JoinHostPort(addr, strconv.Itoa(MediaPort)))
 	if err != nil {
-		_ = discovery.Close()
 		return errors.Wrap(err, "l1nk: media port")
 	}
+	defer media.Close()
 	query, err := shared.Listen(ctx, "tcp4", net.JoinHostPort(addr, strconv.Itoa(dbserver.PortQueryPort)))
 	if err != nil {
-		_ = discovery.Close()
-		_ = media.Close()
 		return errors.Wrap(err, "l1nk: port query")
 	}
+	defer query.Close()
 	dbl, err := shared.Listen(ctx, "tcp4", net.JoinHostPort(addr, "0"))
 	if err != nil {
-		_ = discovery.Close()
-		_ = media.Close()
-		_ = query.Close()
 		return errors.Wrap(err, "l1nk: database port")
 	}
+	defer dbl.Close()
 	fs := &nfs.Server{
 		Addrs: []netip.Addr{link.Addr}, FS: lib.FS, Files: lib.Files(), Groups: []string{link.Addr.String() + "/" + link.Mask.String()},
 		NFSPort: nfs.NFSPort, PortmapPort: nfs.PortmapPort,
 	}
 	if err := fs.Listen(); err != nil {
-		_ = discovery.Close()
-		_ = media.Close()
-		_ = query.Close()
-		_ = dbl.Close()
 		return err
+	}
+	defer fs.Close()
+	var control net.Listener
+	if peers != nil {
+		if control, err = shared.Listen(ctx, "tcp4", net.JoinHostPort(addr, strconv.Itoa(ControlPort))); err != nil {
+			return errors.Wrap(err, "l1nk: control port")
+		}
+		defer control.Close()
 	}
 	announcer := &Announcer{
 		Addr: link.Addr, Announce: announce, Broadcast: link.Broadcast, Encrypted: peers != nil, MAC: link.MAC, Name: cfg.Name, Number: cfg.Number, Observer: cfg.Observer,
-		Playlists: playlists, Rekordbox: cfg.Mode.rekordbox(), Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
-		link: peers,
+		Playlists: playlists, Trace: trace, Tracks: tracks, Waveform: cfg.WaveformColor,
+		link: peers, moves: pool != nil,
 	}
+	if pool != nil {
+		if err := announcer.pickNumber(ctx, discovery.(*net.UDPConn), media.(*net.UDPConn), pool); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		cfg.Number = announcer.Number
+	}
+	announcer.Rekordbox = cfg.Mode.joinsAsRekordbox(cfg.Number)
 	if cfg.Observer != nil {
 		cfg.Observer.Device(Device{Address: link.Addr, Kind: Computer, MAC: link.MAC, Model: "L1NK", Number: cfg.Number})
 	}
@@ -286,14 +313,10 @@ func Serve(ctx context.Context, cfg Config) error {
 	}()
 	go func() { errs <- fs.Serve(ctx) }()
 	if peers != nil {
-		control, err := shared.Listen(ctx, "tcp4", net.JoinHostPort(addr, strconv.Itoa(ControlPort)))
-		if err != nil {
-			return errors.Wrap(err, "l1nk: control port")
-		}
 		workers++
 		go func() { errs <- peers.serve(ctx, control) }()
 	}
-	trace("serving " + strconv.Itoa(tracks) + " tracks as " + cfg.Name + " on " + addr)
+	trace("serving " + strconv.Itoa(tracks) + " tracks as " + cfg.Name + " on " + addr + ", device number " + strconv.Itoa(int(cfg.Number)))
 	var first error
 	for range workers {
 		if err := <-errs; err != nil && first == nil {

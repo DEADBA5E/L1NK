@@ -93,7 +93,11 @@ func (a *Announcer) rbSettings() []byte {
 func (a *Announcer) rbSyncInfo() []byte {
 	b := rbHeader(0x47, 0x01, a.Number, 0x00, 0x24, a.Number, 0x04, 0x00, 0x00, 0x12, 0x34, 0x56, 0x78, 0x00, 0x00, 0x00, 0x01)
 	b = append(b, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01)
-	return append(b, make([]byte, 72-len(b))...)
+	b = append(b, make([]byte, 72-len(b))...)
+	if a.Waveform != 0 {
+		b[waveformColorOffset] = byte(a.Waveform)
+	}
+	return b
 }
 
 type rbPeers struct {
@@ -117,10 +121,14 @@ func (p *rbPeers) count() int {
 }
 
 func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UDPConn) error {
+	parent := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	out := cmp.Or(a.Announce, discovery)
 	stop := context.AfterFunc(ctx, func() {
+		if parent.Err() != nil {
+			a.goodbye(out)
+		}
 		_ = discovery.Close()
 		_ = media.Close()
 		_ = out.Close()
@@ -131,46 +139,13 @@ func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UD
 	go func() { errs <- a.rbDiscover(ctx, discovery, peers) }()
 	go func() { errs <- a.rbRespond(ctx, media) }()
 	bcast := net.UDPAddrFromAddrPort(netip.AddrPortFrom(a.Broadcast, DiscoveryPort))
-	send := func(b []byte) bool {
-		ok, err := a.send(out, b, bcast)
+	go func() {
+		err := a.rbAnnounce(ctx, peers, func(b []byte) error {
+			_, err := a.send(out, b, bcast)
+			return err
+		})
 		if err != nil {
 			errs <- errors.Wrap(err, "rekordbox: announce")
-			return false
-		}
-		return ok
-	}
-	wait := func(d time.Duration) bool {
-		select {
-		case <-ctx.Done():
-			return false
-		case <-time.After(d):
-			return true
-		}
-	}
-	go func() {
-		for c := byte(1); c <= 3; c++ {
-			if !send(a.rbClaim1(c)) || !wait(300*time.Millisecond) {
-				return
-			}
-		}
-		for c := byte(1); c <= 6; c++ {
-			for _, d := range rekordboxClaimDevices {
-				if !send(a.rbClaim2(d, c)) || !wait(200*time.Millisecond) {
-					return
-				}
-			}
-		}
-		a.Trace("rekordbox: online as device " + a.Name)
-		for {
-			if !send(a.rbKeepAlive(byte(peers.count() + 1))) {
-				return
-			}
-			if !wait(KeepAlive) {
-				for range 3 {
-					send(a.rbGoodbye())
-				}
-				return
-			}
 		}
 	}()
 	err := <-errs
@@ -180,7 +155,39 @@ func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UD
 	return err
 }
 
+// ! rbAnnounce stops only when send fails, which is when the socket is closed. A packet that can't leave,
+// ! as when the network drops, is skipped, so players find this source again once the network is back.
+func (a *Announcer) rbAnnounce(ctx context.Context, peers *rbPeers, send func(b []byte) error) error {
+	wait := func(d time.Duration) bool {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(d):
+			return true
+		}
+	}
+	for c := byte(1); c <= 3; c++ {
+		if err := send(a.rbClaim1(c)); err != nil || !wait(300*time.Millisecond) {
+			return err
+		}
+	}
+	for c := byte(1); c <= 6; c++ {
+		for _, d := range rekordboxClaimDevices {
+			if err := send(a.rbClaim2(d, c)); err != nil || !wait(200*time.Millisecond) {
+				return err
+			}
+		}
+	}
+	a.trace("rekordbox: online as device " + a.Name)
+	for {
+		if err := send(a.rbKeepAlive(byte(peers.count() + 1))); err != nil || !wait(KeepAlive) {
+			return err
+		}
+	}
+}
+
 func (a *Announcer) rbDiscover(ctx context.Context, discovery *net.UDPConn, peers *rbPeers) error {
+	clash := a.clash()
 	var buf [2048]byte
 	for {
 		n, from, err := discovery.ReadFromUDPAddrPort(buf[:])
@@ -190,10 +197,13 @@ func (a *Announcer) rbDiscover(ctx context.Context, discovery *net.UDPConn, peer
 		if err != nil {
 			continue
 		}
-		if n < 0x24 || string(buf[:10]) != packetMagic || buf[0x0a] != 0x06 {
+		if n < 0x24 || string(buf[:10]) != packetMagic || buf[0x0a] != typeKeepAlive {
 			continue
 		}
 		host := from.Addr().Unmap()
+		if n > 36 && clash.move(buf[36], host) {
+			return errNumberTaken
+		}
 		if host != a.Addr {
 			peers.seen(host.String())
 			a.device(buf[:n], host)

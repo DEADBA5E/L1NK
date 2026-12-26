@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/cockroachdb/errors"
+	"golang.org/x/net/ipv4"
 )
 
 const (
@@ -57,6 +58,7 @@ type Announcer struct {
 	Waveform  WaveformColor
 	failing   bool
 	link      *controlLink
+	moves     bool
 	mu        sync.Mutex
 	players   map[netip.Addr]bool
 	seen      Discovery
@@ -205,7 +207,7 @@ func (a *Announcer) Reply(packet []byte, from netip.Addr) (netip.Addr, []byte) {
 }
 
 func (a *Announcer) send(conn *net.UDPConn, p []byte, to *net.UDPAddr) (bool, error) {
-	_, err := conn.WriteToUDP(p, to)
+	_, err := ipv4.NewPacketConn(conn).WriteTo(p, &ipv4.ControlMessage{Src: a.Addr.AsSlice()}, to)
 	if errors.Is(err, net.ErrClosed) {
 		return false, err
 	}
@@ -249,13 +251,47 @@ func (a *Announcer) greet(conn *net.UDPConn, d Device) error {
 	return nil
 }
 
+func (a *Announcer) pickNumber(ctx context.Context, discovery, media *net.UDPConn, pool []byte) (err error) {
+	bcast := net.UDPAddrFromAddrPort(netip.AddrPortFrom(a.Broadcast, DiscoveryPort))
+	picker := numberPicker{addr: a.Addr, conn: discovery, pool: pool, send: func(number, count byte) error {
+		a.Number = number
+		_, err := a.send(media, a.numberPacket(count), bcast)
+		return errors.Wrap(err, "announce: number")
+	}, trace: a.trace}
+	a.Number, err = picker.pick(ctx)
+	return err
+}
+
+func (a *Announcer) trace(event string) {
+	if a.Trace != nil {
+		a.Trace(event)
+	}
+}
+
+func (a *Announcer) clash() *numberClash {
+	return &numberClash{addr: a.Addr, fixed: !a.moves, number: a.Number, trace: a.trace}
+}
+
+// ! goodbye tells players to drop this source, which they otherwise keep for several seconds and confuse
+// ! with the next one that uses its number.
+func (a *Announcer) goodbye(conn *net.UDPConn) {
+	bcast := net.UDPAddrFromAddrPort(netip.AddrPortFrom(a.Broadcast, DiscoveryPort))
+	for range 3 {
+		_, _ = a.send(conn, a.rbGoodbye(), bcast)
+	}
+}
+
 func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *net.UDPConn) error {
 	if a.Rekordbox {
 		return a.serveRekordbox(ctx, discovery, media)
 	}
+	parent := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() {
+		if parent.Err() != nil {
+			a.goodbye(media)
+		}
 		_ = discovery.Close()
 		_ = media.Close()
 	})
@@ -321,6 +357,7 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 		case <-claimed:
 		}
 		time.Sleep(KeepAlive)
+		clash := a.clash()
 		for {
 			dev, err := d.Read(discovery)
 			if errors.Is(err, net.ErrClosed) {
@@ -329,6 +366,10 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			}
 			if err != nil {
 				continue
+			}
+			if clash.move(dev.Number, dev.Address) {
+				errs <- errNumberTaken
+				return
 			}
 			if dev.Address != a.Addr {
 				if a.Observer != nil {

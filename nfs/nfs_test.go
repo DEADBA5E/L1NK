@@ -371,7 +371,7 @@ func TestListen(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				if err := tc.server.Listen(); err == nil {
-					tc.server.close()
+					tc.server.Close()
 					t.Fatal("listen succeeded")
 				}
 				if tc.server.sockets != nil {

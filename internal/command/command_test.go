@@ -28,7 +28,7 @@ func TestUsage(t *testing.T) {
 			{args: []string{"serve", "-cabinet", "certs", "-mode", "cdj"}, name: "cabinet-as-cdj", want: "can't be used with -mode cdj"},
 			{args: []string{"serve", "-cabinet", "certs", "-number", "17"}, name: "cabinet-number", want: "-number must be 41 to 44"},
 			{args: []string{"serve", "-color", "red"}, name: "color", want: "want blue, rgb, 3band"},
-			{args: []string{"serve", "-number", "5"}, name: "cdj-number", want: "17 to 20, or 41 to 44"},
+			{args: []string{"serve", "-number", "19"}, name: "cdj-number", want: "17, 18 or 41 to 44"},
 			{args: []string{"serve", "-mode", "rekordbox", "-number", "17"}, name: "rekordbox-number", want: "-number must be 41 to 44"},
 			{args: []string{"sync"}, name: "sync-nothing", want: "want PROVIDER:PLAYLIST..."},
 			{args: []string{"sync", "tidal"}, name: "sync-no-playlist", want: `"tidal" is not PROVIDER:PLAYLIST`},

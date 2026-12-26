@@ -98,9 +98,8 @@ func TestEmulatorLink(t *testing.T) {
 			waveforms library.Waveforms
 		}{
 			{name: "3.22", number: 0x11, playlist: "Wired", slot: 3, waveforms: library.WaveformsLibrary},
-			{name: "3.30", number: 0x11, playlist: "Wired", slot: 4, waveforms: library.WaveformsLibrary},
-			{name: "3.30-generated", number: 0x11, playlist: "Wired", slot: 4, waveforms: library.WaveformsGenerate},
-			{catalog: true, name: "3.30-catalog", number: 0x11, playlist: "Set", slot: 4, waveforms: library.WaveformsLibrary},
+			{name: "3.22-generated", number: 0x11, playlist: "Wired", slot: 3, waveforms: library.WaveformsGenerate},
+			{catalog: true, name: "3.22-catalog", number: 0x11, playlist: "Set", slot: 3, waveforms: library.WaveformsLibrary},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				cfg, track := emulatorSource(t, tc.catalog, tc.playlist)

@@ -30,4 +30,22 @@ func TestMode(t *testing.T) {
 			})
 		}
 	})
+	t.Run("JoinsAsRekordbox", func(t *testing.T) {
+		for _, tc := range []struct {
+			mode   Mode
+			name   string
+			number byte
+			want   bool
+		}{
+			{mode: ModeCDJ, name: "link", number: 0x12},
+			{mode: ModeCDJ, name: "wlan", number: 0x29, want: true},
+			{mode: ModeRekordbox, name: "rekordbox", number: 0x29, want: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				if got := tc.mode.joinsAsRekordbox(tc.number); got != tc.want {
+					t.Errorf("joinsAsRekordbox(%d) = %v", tc.number, got)
+				}
+			})
+		}
+	})
 }
