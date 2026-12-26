@@ -21,6 +21,7 @@ func TestTurn(t *testing.T) {
 			{name: "last", number: 44, want: 1250 * time.Millisecond},
 			{name: "late", now: 300 * time.Millisecond, number: 18, want: 1450 * time.Millisecond},
 			{name: "woke-early", now: 249 * time.Millisecond, number: 18, want: 1501 * time.Millisecond},
+			{name: "first-woke-early", now: KeepAlive - time.Millisecond, number: 17, want: KeepAlive + time.Millisecond},
 			{name: "chosen-by-hand", number: 5, want: KeepAlive},
 		} {
 			t.Run(tc.name, func(t *testing.T) {

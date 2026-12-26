@@ -17,7 +17,7 @@ const (
 // ! by the clock, because a player that hears of several sources at once keeps only some of them.
 func untilTurn(now time.Time, number byte) time.Duration {
 	turn := max(slices.Index(automaticNumbers(ModeCDJ, 0), number), 0)
-	wait := time.Duration(turn)*turnInterval - time.Duration(now.UnixNano())%KeepAlive
+	wait := (KeepAlive + time.Duration(turn)*turnInterval - time.Duration(now.UnixNano())%KeepAlive) % KeepAlive
 	if wait < turnInterval/2 {
 		wait += KeepAlive
 	}

@@ -62,6 +62,7 @@ github.com/DEADBA5E/L1NK
     Wait
       chosen-by-hand
       first
+      first-woke-early
       last
       late
       second
