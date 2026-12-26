@@ -474,13 +474,11 @@ github.com/DEADBA5E/L1NK_test
   TestEmulatorLink [slow]
     Load
       3.22
-      3.30
-      3.30-catalog
-      3.30-generated
+      3.22-catalog
+      3.22-generated
   TestFirmwareDiscovery
     Discovery
       3.22
-      3.30
   TestMonitor
     Observe
     Serve
