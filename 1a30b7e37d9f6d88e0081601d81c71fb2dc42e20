@@ -1,0 +1,30 @@
+{
+  "base": "7d9700b52be1f0e9d1026fa63f14c8ca6d4a624f",
+  "commit": "a9d077cea1856d7e403db5048cf74e21964252a5",
+  "cost_usd": 0.6318001,
+  "findings": [
+    {
+      "file": "internal/emu/emu_test.go",
+      "line": 24,
+      "message": "stopBefore is 5s, but Deck.stop waits stopTime (20s) after SIGINT before it sends SIGKILL. An emulator that ignores or is slow to handle SIGINT is therefore still running when go test panics at its deadline, and because it has its own process group it is orphaned. Make stopBefore longer than stopTime.",
+      "severity": "advice"
+    },
+    {
+      "file": "internal/emu/emu.go",
+      "line": 176,
+      "message": "dial retries until the emulator exits, with no time limit, and the QMP greeting is decoded without a deadline. If start.sh stays up but never opens its ports, Boot hangs until the go test timeout. The caller registers its cleanup and deadline timer only after Boot returns, so the emulator is also left running. Bound connect with a deadline.",
+      "severity": "advice"
+    },
+    {
+      "file": "internal/emu/emu.go",
+      "line": 298,
+      "message": "Deck.Turn and Deck.Tap have no callers, so Target.knob and every button except \"source\" and \"push\" are unused too. These control offsets are never exercised by a test and can be wrong unnoticed; remove them until a test needs them.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Adds menu tests over the dbserver protocol and an opt-in harness that drives emulated players, plus a small behavior-preserving extraction of Client.Page. Shipped behavior is unchanged and safe; the findings concern emulator cleanup and unused harness code.",
+  "tree": "1a30b7e37d9f6d88e0081601d81c71fb2dc42e20",
+  "version": 1
+}
