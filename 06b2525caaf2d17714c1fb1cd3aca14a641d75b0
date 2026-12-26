@@ -1,0 +1,18 @@
+{
+  "base": "298ee54e1bd3785f6745f0cef025cd992878df12",
+  "commit": "984d253219f1a81091f34ef50f36799b4a40cfd0",
+  "cost_usd": 0.65503,
+  "findings": [
+    {
+      "file": "library/library_test.go",
+      "line": 171,
+      "message": "No fixture track has an album, so the tests only cover an artist with no albums at all. An artist with both real albums and album-less tracks (UNKNOWN listed last), and one whose tracks all have albums (no UNKNOWN row), are untested; dropping the `t.Album.ID == 0` condition in artistAlbums would show UNKNOWN for every artist and still pass.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-6",
+  "summary": "Menu render headers now report the page's first row so two-column lists keep scrolling on a CDJ-3000, and artists with album-less tracks get an UNKNOWN album entry (ID 0) that the existing artist/album track query already resolves. The change looks safe; the only gap is test coverage for artists that have real albums.",
+  "tree": "06b2525caaf2d17714c1fb1cd3aca14a641d75b0",
+  "version": 1
+}
