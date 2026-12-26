@@ -209,6 +209,8 @@ github.com/DEADBA5E/L1NK/library_test
       wave-detail
       wave-preview
     Menu
+      artist-without-album
+      artist-without-album-tracks
       folder
       metadata
       playlist

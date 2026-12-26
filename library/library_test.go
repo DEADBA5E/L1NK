@@ -168,6 +168,16 @@ func TestLibrary(t *testing.T) {
 					t.Fatalf("playlist %+v", items)
 				}
 			}},
+			{name: "artist-without-album", req: request(0x1102, 0x1020401, 0, 3), verify: func(t *testing.T, items []dbserver.Item) {
+				if len(items) != 1 || items[0].ID != 0 || items[0].Label != "UNKNOWN" || items[0].Type != 2 {
+					t.Fatalf("albums %+v", items)
+				}
+			}},
+			{name: "artist-without-album-tracks", req: request(0x1202, 0x1020401, 0, 3, 0), verify: func(t *testing.T, items []dbserver.Item) {
+				if len(items) != 1 || items[0].ID != 7 {
+					t.Fatalf("tracks %+v", items)
+				}
+			}},
 			{name: "metadata", req: request(0x2002, 0x1020401, 7), verify: func(t *testing.T, items []dbserver.Item) {
 				if len(items) != 16 || items[0].Label != "One" || items[1].Label != "Artist" || items[1].Number != 1 || items[9].Label != "2026-11-29" {
 					t.Fatalf("metadata %+v", items)
