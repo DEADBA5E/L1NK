@@ -353,13 +353,17 @@ github.com/DEADBA5E/L1NK/library
       date-days
       date-days-every-month
       date-months
+      date-months-empty-year
       date-tracks
       date-tracks-every-day
+      date-tracks-every-month
       date-years
       genre-albums
       genre-albums-every-artist
       genre-albums-unknown-artist
       genre-artists
+      genre-artists-every-genre
+      genre-artists-no-genre
       genre-artists-one
       genre-tracks
       genre-tracks-album

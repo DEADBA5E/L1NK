@@ -286,9 +286,13 @@ func list(typ uint32, name nameFunc) menuFunc {
 }
 
 // ! within matches tracks by the IDs a request asks for after its sort order, one for each name. ID 0 asks for tracks
-// ! without that name, and every for any.
+// ! without that name, and every for any, except as the first, which rekordbox takes only from a list of names.
 func within(req dbserver.Message, by []nameFunc) func(masterdb.Track) bool {
+	first := req.Arg(2)
 	return func(t masterdb.Track) bool {
+		if first == 0 || first == every {
+			return false
+		}
 		for i, name := range by {
 			if id := req.Arg(2 + i); id != every && id != name(t).ID {
 				return false
@@ -414,7 +418,8 @@ func matches(asked uint32, value int) bool { return asked == every || asked == u
 
 func addedOn(t masterdb.Track, req dbserver.Message) bool {
 	at, ok := addedDate(t)
-	return ok && matches(req.Arg(2), at.Year()) && matches(req.Arg(3), int(at.Month())) && matches(req.Arg(4), at.Day())
+	month := req.Arg(3)
+	return ok && matches(req.Arg(2), at.Year()) && matches(month, int(at.Month())) && (month == every || matches(req.Arg(4), at.Day()))
 }
 
 func (l *Library) added(keep func(time.Time) bool, value func(time.Time) int, descending bool) []dbserver.Item {
@@ -432,7 +437,9 @@ func (l *Library) yearsAdded(dbserver.Message) []dbserver.Item {
 }
 
 func (l *Library) monthsAdded(req dbserver.Message) []dbserver.Item {
-	return l.added(func(at time.Time) bool { return matches(req.Arg(2), at.Year()) }, func(at time.Time) int { return int(at.Month()) }, true)
+	year := req.Arg(2)
+	months := l.added(func(at time.Time) bool { return uint32(at.Year()) == year }, func(at time.Time) int { return int(at.Month()) }, false)
+	return slices.Insert(months, 0, allRow())
 }
 
 func (l *Library) daysAdded(req dbserver.Message) []dbserver.Item {
