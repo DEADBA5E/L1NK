@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"io"
 	"net"
+	"slices"
 	"sync"
 	"time"
 	"unicode/utf16"
@@ -159,10 +160,8 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) error {
 	if _, err := c.Write(greeting.Append(nil)); err != nil {
 		return err
 	}
-	var (
-		menu   []Item
-		sealer Cipher
-	)
+	var sealer Cipher
+	menus := map[uint32][]Item{}
 	for {
 		var req Message
 		if sealer != nil {
@@ -190,21 +189,25 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) error {
 		case TypeTeardown:
 			return nil
 		case TypeRender:
-			out = render(req, menu)
+			out = render(req, menus[req.Arg(0)])
+		case TypeOffset:
+			at := slices.IndexFunc(menus[req.Arg(0)], func(it Item) bool { return it.ID == req.Arg(1) })
+			out = []Message{{Args: []Field{Number(uint32(TypeOffset)), Number(uint32(at))}, TxID: req.TxID, Type: TypeAvailable}}
 		default:
 			reply, err := s.Handler.Handle(ctx, req)
 			if err != nil && reply.Menu == nil && len(reply.Messages) == 0 {
 				reply = Reply{Menu: []Item{}}
 			}
 			if reply.Menu != nil {
-				menu = reply.Menu
-				out = append(out, Message{Args: []Field{Number(uint32(req.Type)), Number(uint32(len(menu)))}, TxID: req.TxID, Type: TypeAvailable})
+				menus[req.Arg(0)] = reply.Menu
+				out = append(out, Message{Args: []Field{Number(uint32(req.Type)), Number(uint32(len(reply.Menu)))}, TxID: req.TxID, Type: TypeAvailable})
 			}
 			for _, m := range reply.Messages {
 				m.TxID = req.TxID
 				out = append(out, m)
 			}
 			if reply.Menu == nil && len(reply.Messages) == 0 {
+				delete(menus, req.Arg(0))
 				out = append(out, Message{Args: []Field{Number(uint32(req.Type)), Number(0)}, TxID: req.TxID, Type: TypeAvailable})
 			}
 		}

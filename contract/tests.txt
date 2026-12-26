@@ -51,6 +51,28 @@ github.com/DEADBA5E/L1NK
       link
       rekordbox
       wlan
+  TestTurn
+    KeepAlive
+      forgotten
+      just-met
+    Rejoin
+      back-later
+      forgotten
+      forgotten-again
+      forgotten-by-number
+      gives-up
+      remembered
+      wired
+      wired-by-number
+      wlan-not-opened
+    Wait
+      chosen-by-hand
+      first
+      first-woke-early
+      last
+      late
+      second
+      woke-early
 github.com/DEADBA5E/L1NK/cabinet
   TestCabinet
     AcrossUnits
@@ -104,6 +126,11 @@ github.com/DEADBA5E/L1NK/dbserver_test
       menu
       rekordbox-empty
       setup
+github.com/DEADBA5E/L1NK/export
+  TestHistory
+    Number
+      newest-first
+      none
 github.com/DEADBA5E/L1NK/export_test
   TestExport
     Cues
@@ -144,10 +171,218 @@ github.com/DEADBA5E/L1NK/internal/command
       sync-nothing
       two-sources
       watch-argument
+github.com/DEADBA5E/L1NK/internal/emu_test
+  TestNumbers [slow]
+    Assigned
+      cdj-3000
+      cdj-3000-aux
+      omnis-duo-1.23
+      omnis-duo-2.00
+    Supported
+      cdj-3000
+      cdj-3000-aux
+      omnis-duo-1.23
+      omnis-duo-2.00
+  TestPlayers [slow]
+    Category
+      cdj-3000
+      cdj-3000-aux
+      omnis-duo-1.23
+      omnis-duo-2.00
+    Drill
+      cdj-3000
+      cdj-3000-aux
+      omnis-duo-1.23
+      omnis-duo-2.00
+    Page
+      cdj-3000
+      cdj-3000-aux
+      omnis-duo-1.23
+      omnis-duo-2.00
+    Sort
+      cdj-3000
+      cdj-3000-aux
+      omnis-duo-1.23
+      omnis-duo-2.00
+    Stick
+      cdj-3000
+      cdj-3000-aux
+      omnis-duo-1.23
+      omnis-duo-2.00
 github.com/DEADBA5E/L1NK/library
   TestGeneratedParity [slow]
     Tags
       wired
+  TestMenus
+    BankCues
+      cues
+      none
+    Category
+      album
+      album-tracks
+      artist
+      artist-album-tracks
+      artist-albums
+      artist-albums-and-unknown
+      artist-all-tracks
+      artist-unknown-album-tracks
+      bitrate
+      bpm
+      color
+      file-name
+      folder
+      genre
+      genre-artists
+      history
+      history-tracks
+      hot-cue-bank-folder
+      hot-cue-bank-tracks
+      hot-cue-bank-tracks-at-least-3
+      hot-cue-banks
+      key
+      key-distances
+      key-distances-no-key
+      key-tracks
+      key-tracks-fifths
+      key-tracks-relative
+      label
+      playlist-missing
+      playlist-smart
+      playlist-tracks
+      playlists-folders-first
+      rating
+      root
+      search
+      search-nothing
+      sort
+      time
+      track
+      year
+    Column
+      album
+      album-all
+      album-track
+      album-unknown
+      artist
+      bitrate
+      bpm
+      color
+      file-name
+      folder
+      genre
+      history
+      history-track
+      hot-cue-bank
+      hot-cue-bank-folder
+      hot-cue-bank-track
+      key
+      key-distance
+      label
+      playlist
+      playlist-track-keeps-position
+      rating
+      root
+      sort
+      time
+      track
+      track-lossless
+      track-sorted
+      track-untagged
+      year
+      year-of-decade
+    Covered
+    Detail
+      metadata
+      metadata-missing
+      track-info
+      track-info-missing
+    Numbered
+      artist-album
+      artist-every-album
+      genre-artist-every-album
+      genre-every-artist
+      sorted-by-bpm
+    Offset
+      listed
+      listed-before-an-empty-search
+      missing
+    Page
+      album
+      artist
+      bitrate
+      bpm
+      file-name
+      genre
+      history-tracks
+      key
+      label
+      original-artist-albums
+      original-artist-tracks
+      playlist-smart
+      playlist-tracks
+      playlist-tracks-by-bpm
+      playlists
+      rating-tracks
+      remixer
+      search
+      time
+      track
+      track-by-artist
+      year
+    Scroll
+      end
+      far-past-end
+      jump-back
+      no-rows
+      past-end
+      whole-list
+    Sort
+      album
+      alphabet
+      artist
+      bpm
+      default
+      key
+      rating
+    Within
+      bitrate-tracks
+      bpm-ranges
+      bpm-tracks
+      bpm-tracks-within-6
+      color-tracks
+      date-days
+      date-days-every-month
+      date-months
+      date-tracks
+      date-tracks-every-day
+      date-years
+      genre-albums
+      genre-albums-every-artist
+      genre-albums-unknown-artist
+      genre-artists
+      genre-artists-one
+      genre-tracks
+      genre-tracks-album
+      genre-tracks-artist
+      genre-tracks-artist-album
+      genre-tracks-unknown
+      label-albums
+      label-artists
+      label-tracks
+      matching
+      matching-none
+      original-artist
+      original-artist-albums
+      original-artist-tracks
+      rating-tracks
+      remixer
+      remixer-albums
+      remixer-tracks
+      time-tracks
+      year-tracks
+      year-tracks-every-year
+      years
+      years-one
   TestRules
     Collation
       accent-after-ascii
@@ -242,14 +477,19 @@ github.com/DEADBA5E/L1NK/masterdb
     Entries
       empty
       set
+    Matches
+      either-side
+      none
     Menus
       album-image
       all-artists
       all-cues
+      bank-cues
       categories
       colors
       histories
       history-entries
+      hot-cue-banks
       track-image
     Names
       albums
