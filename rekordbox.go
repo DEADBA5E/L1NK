@@ -139,14 +139,25 @@ func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UD
 	go func() { errs <- a.rbDiscover(ctx, discovery, peers) }()
 	go func() { errs <- a.rbRespond(ctx, media) }()
 	bcast := net.UDPAddrFromAddrPort(netip.AddrPortFrom(a.Broadcast, DiscoveryPort))
-	send := func(b []byte) bool {
-		ok, err := a.send(out, b, bcast)
+	go func() {
+		err := a.rbAnnounce(ctx, peers, func(b []byte) error {
+			_, err := a.send(out, b, bcast)
+			return err
+		})
 		if err != nil {
 			errs <- errors.Wrap(err, "rekordbox: announce")
-			return false
 		}
-		return ok
+	}()
+	err := <-errs
+	if ctx.Err() != nil {
+		return nil
 	}
+	return err
+}
+
+// ! rbAnnounce stops only when send fails, which is when the socket is closed. A packet that can't leave,
+// ! as when the network drops, is skipped, so players find this source again once the network is back.
+func (a *Announcer) rbAnnounce(ctx context.Context, peers *rbPeers, send func(b []byte) error) error {
 	wait := func(d time.Duration) bool {
 		select {
 		case <-ctx.Done():
@@ -155,34 +166,24 @@ func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UD
 			return true
 		}
 	}
-	go func() {
-		for c := byte(1); c <= 3; c++ {
-			if !send(a.rbClaim1(c)) || !wait(300*time.Millisecond) {
-				return
-			}
+	for c := byte(1); c <= 3; c++ {
+		if err := send(a.rbClaim1(c)); err != nil || !wait(300*time.Millisecond) {
+			return err
 		}
-		for c := byte(1); c <= 6; c++ {
-			for _, d := range rekordboxClaimDevices {
-				if !send(a.rbClaim2(d, c)) || !wait(200*time.Millisecond) {
-					return
-				}
-			}
-		}
-		a.Trace("rekordbox: online as device " + a.Name)
-		for {
-			if !send(a.rbKeepAlive(byte(peers.count() + 1))) {
-				return
-			}
-			if !wait(KeepAlive) {
-				return
-			}
-		}
-	}()
-	err := <-errs
-	if ctx.Err() != nil {
-		return nil
 	}
-	return err
+	for c := byte(1); c <= 6; c++ {
+		for _, d := range rekordboxClaimDevices {
+			if err := send(a.rbClaim2(d, c)); err != nil || !wait(200*time.Millisecond) {
+				return err
+			}
+		}
+	}
+	a.trace("rekordbox: online as device " + a.Name)
+	for {
+		if err := send(a.rbKeepAlive(byte(peers.count() + 1))); err != nil || !wait(KeepAlive) {
+			return err
+		}
+	}
 }
 
 func (a *Announcer) rbDiscover(ctx context.Context, discovery *net.UDPConn, peers *rbPeers) error {

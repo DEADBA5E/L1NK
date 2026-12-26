@@ -22,6 +22,7 @@ github.com/DEADBA5E/L1NK
       lower-moves-later
       other-number
     Goodbye
+    KeepsAnnouncing [slow]
     Leave
       cdj
       rekordbox

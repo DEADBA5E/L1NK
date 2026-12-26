@@ -71,7 +71,7 @@ func (t tool) serve() cli.Command {
 	waveforms := choose(fl, "waveforms", "auto", "where a rekordbox library's waveforms come from: library, generate (from\nthe audio) or auto (generate what the library lacks)", map[string]library.Waveforms{"auto": library.WaveformsAuto, "generate": library.WaveformsGenerate, "library": library.WaveformsLibrary}, "auto", "generate", "library")
 	return cli.Command{
 		About: `Serve a library to the players on a Pro DJ Link network until stopped. It is only read.
-On a player, choose it as a LINK source.
+On a player, choose it as a LINK or WLAN source.
 
 SRC can be:
   a music folder or a .cdb library

@@ -285,6 +285,12 @@ func TestDeviceNumber(t *testing.T) {
 		}
 	})
 
+	t.Run("KeepsAnnouncing", func(t *testing.T) {
+		if testing.Short() {
+			t.Skip("waits for the announcer to claim its number")
+		}
+		testKeepsAnnouncing(t)
+	})
 	t.Run("Leave", func(t *testing.T) {
 		for _, tc := range []struct {
 			name      string
@@ -336,6 +342,33 @@ func testStop(t *testing.T, rekordbox bool) {
 	}
 	if err := <-served; err != nil {
 		t.Error(err)
+	}
+}
+
+func testKeepsAnnouncing(t *testing.T) {
+	online := make(chan struct{})
+	a := Announcer{Addr: netip.MustParseAddr("192.0.2.10"), Broadcast: netip.MustParseAddr("127.0.0.1"), Number: 0x29, Rekordbox: true}
+	failing := false
+	a.Trace = func(event string) {
+		switch {
+		case strings.Contains(event, "sends failing"):
+			failing = true
+		case strings.Contains(event, "online"):
+			close(online)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	served := make(chan error, 1)
+	discovery, media := loopback(t, 0), loopback(t, 0)
+	go func() { served <- a.Serve(ctx, discovery, media) }()
+	select {
+	case <-online:
+	case <-time.After(20 * time.Second):
+		t.Error("stopped announcing after a failed send")
+	}
+	cancel()
+	if err := <-served; err != nil || !failing {
+		t.Errorf("Serve = %v, sends failed %v", err, failing)
 	}
 }
 
