@@ -52,13 +52,18 @@ github.com/DEADBA5E/L1NK
       rekordbox
       wlan
   TestTurn
+    KeepAlive
+      forgotten
+      just-met
     Rejoin
-      cdj
       forgotten
       forgotten-again
       forgotten-by-number
       gives-up
       remembered
+      wired
+      wired-by-number
+      wlan-not-opened
     Wait
       chosen-by-hand
       first

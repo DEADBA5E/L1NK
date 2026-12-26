@@ -29,18 +29,25 @@ type meeting struct {
 	tries int
 }
 
-// ! meetings finds players that ask a source for its settings and then never for its media. An OMNIS-DUO takes in one
-// ! new source a second and forgets others it met in that second, until they leave and join again. A CDJ-3000 never asks
-// ! for settings, and only asks for media when the source is opened.
+// ! meetings finds players that ask a source for its name or settings and then never for its media. A player takes in one
+// ! new source a second and forgets others it met in that second, until they leave and join again.
 type meetings struct {
+	asks    byte
 	mu      sync.Mutex
 	players map[netip.Addr]*meeting
 	wait    time.Duration
 }
 
 // ! newMeetings has sources with different numbers wait for different times, so they don't rejoin a player together.
+// ! A CDJ-3000 asks sources on 41 to 44 for media only once they are opened, but it never asks for settings, so there
+// ! only an OMNIS-DUO counts as having met the source.
 func newMeetings(number byte) *meetings {
-	return &meetings{players: map[netip.Addr]*meeting{}, wait: rejoinWait * time.Duration(1+number-rekordboxDevice)}
+	asks, first := byte(typeNameQuery), byte(FirstCDJ)
+	if number >= FirstRekordbox {
+		asks, first = typeSettingsQuery, FirstRekordbox
+	}
+	turn := max(int(number)-int(first), 0)
+	return &meetings{asks: asks, players: map[netip.Addr]*meeting{}, wait: rejoinWait * time.Duration(1+turn)}
 }
 
 func (m *meetings) heard(now time.Time, typ byte, from netip.Addr) {
@@ -49,7 +56,7 @@ func (m *meetings) heard(now time.Time, typ byte, from netip.Addr) {
 	switch p := m.players[from]; {
 	case typ == typeMediaQuery:
 		delete(m.players, from)
-	case typ != typeSettingsQuery:
+	case typ != m.asks:
 	case p == nil:
 		m.players[from] = &meeting{since: now}
 	case p.since.IsZero():
@@ -70,4 +77,19 @@ func (m *meetings) forgotten(now time.Time) []netip.Addr {
 		out = append(out, addr)
 	}
 	return out
+}
+
+// ! keepAlive announces this source, or first leaves the players that forgot it, which meet it again at its next turn.
+func (a *Announcer) keepAlive(met *meetings, packet []byte, send func(b []byte, to netip.Addr) error) error {
+	forgotten := met.forgotten(time.Now())
+	if len(forgotten) == 0 {
+		return send(packet, a.Broadcast)
+	}
+	for _, player := range forgotten {
+		a.trace("rejoining " + player.String() + ", which forgot this source")
+		if err := send(a.rbGoodbye(), player); err != nil {
+			return err
+		}
+	}
+	return nil
 }

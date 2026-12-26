@@ -49,7 +49,9 @@ func TestTurn(t *testing.T) {
 			{heard: []packet{
 				{at: 0, typ: typeSettingsQuery}, {at: 4 * time.Second, typ: typeSettingsQuery}, {at: 8 * time.Second, typ: typeSettingsQuery}, {at: 12 * time.Second, typ: typeSettingsQuery},
 			}, name: "gives-up", number: 41, want: []time.Duration{3 * time.Second, 7 * time.Second, 11 * time.Second}},
-			{heard: []packet{{at: 0, typ: typeNameQuery}}, name: "cdj", number: 41},
+			{heard: []packet{{at: 0, typ: typeNameQuery}}, name: "wired", number: 17, want: []time.Duration{3 * time.Second}},
+			{heard: []packet{{at: 0, typ: typeNameQuery}}, name: "wired-by-number", number: 18, want: []time.Duration{6 * time.Second}},
+			{heard: []packet{{at: 0, typ: typeNameQuery}}, name: "wlan-not-opened", number: 41},
 			{heard: []packet{{at: 0, typ: typeSettingsQuery}, {at: time.Second, typ: typeMediaQuery}}, name: "remembered", number: 41},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -68,6 +70,39 @@ func TestTurn(t *testing.T) {
 				}
 				if !slices.Equal(got, tc.want) {
 					t.Fatalf("rejoined at %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("KeepAlive", func(t *testing.T) {
+		player, broadcast := netip.MustParseAddr("10.0.0.2"), netip.MustParseAddr("10.0.0.255")
+		for _, tc := range []struct {
+			met  time.Duration
+			name string
+			want []netip.Addr
+		}{
+			{met: time.Minute, name: "forgotten", want: []netip.Addr{player, broadcast}},
+			{name: "just-met", want: []netip.Addr{broadcast, broadcast}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				a, m := &Announcer{Addr: netip.MustParseAddr("10.0.0.1"), Broadcast: broadcast, Number: 41}, newMeetings(41)
+				m.heard(time.Now().Add(-tc.met), typeSettingsQuery, player)
+				var got []netip.Addr
+				for range tc.want {
+					err := a.keepAlive(m, a.rbKeepAlive(1), func(b []byte, to netip.Addr) error {
+						if want := map[netip.Addr]byte{broadcast: typeKeepAlive, player: typeGoodbye}[to]; b[10] != want {
+							t.Errorf("sent %#x to %s, want %#x", b[10], to, want)
+						}
+						got = append(got, to)
+						return nil
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				if !slices.Equal(got, tc.want) {
+					t.Fatalf("sent to %v, want %v", got, tc.want)
 				}
 			})
 		}

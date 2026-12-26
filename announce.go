@@ -298,7 +298,7 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 	defer stop()
 	bcast := net.UDPAddrFromAddrPort(netip.AddrPortFrom(a.Broadcast, DiscoveryPort))
 	var d Discovery
-	claimed := make(chan struct{})
+	claimed, met := make(chan struct{}), newMeetings(a.Number)
 	errs := make(chan error, 4)
 	go func() {
 		to := net.UDPAddrFromAddrPort(netip.AddrPortFrom(a.Broadcast, MediaPort))
@@ -334,7 +334,11 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 		}
 		for first := true; ; first = false {
 			peers := byte(min(len(d.Devices())+1, 255))
-			if _, err := a.send(media, a.keepAlivePacket(peers), bcast); err != nil {
+			err := a.keepAlive(met, a.keepAlivePacket(peers), func(b []byte, to netip.Addr) error {
+				_, err := a.send(media, b, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, DiscoveryPort)))
+				return err
+			})
+			if err != nil {
 				errs <- errors.Wrap(err, "announce: keepalive")
 				return
 			}
@@ -396,6 +400,9 @@ func (a *Announcer) Serve(ctx context.Context, discovery *net.UDPConn, media *ne
 			host := src.String()
 			if n < 10 || string(buf[:10]) == packetMagic {
 				a.observe(pkt)
+				if len(pkt) > 10 {
+					met.heard(time.Now(), pkt[10], src)
+				}
 				to, reply := a.Reply(pkt, src)
 				if reply == nil {
 					continue

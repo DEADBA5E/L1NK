@@ -138,10 +138,9 @@ func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UD
 	errs := make(chan error, 2)
 	go func() { errs <- a.rbDiscover(ctx, discovery, peers) }()
 	go func() { errs <- a.rbRespond(ctx, media, met) }()
-	bcast := net.UDPAddrFromAddrPort(netip.AddrPortFrom(a.Broadcast, DiscoveryPort))
 	go func() {
-		err := a.rbAnnounce(ctx, peers, met, func(b []byte, to *net.UDPAddr) error {
-			_, err := a.send(out, b, cmp.Or(to, bcast))
+		err := a.rbAnnounce(ctx, peers, met, func(b []byte, to netip.Addr) error {
+			_, err := a.send(out, b, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to, DiscoveryPort)))
 			return err
 		})
 		if err != nil {
@@ -157,7 +156,7 @@ func (a *Announcer) serveRekordbox(ctx context.Context, discovery, media *net.UD
 
 // ! rbAnnounce stops only when send fails, which is when the socket is closed. A packet that can't leave,
 // ! as when the network drops, is skipped, so players find this source again once the network is back.
-func (a *Announcer) rbAnnounce(ctx context.Context, peers *rbPeers, met *meetings, send func(b []byte, to *net.UDPAddr) error) error {
+func (a *Announcer) rbAnnounce(ctx context.Context, peers *rbPeers, met *meetings, send func(b []byte, to netip.Addr) error) error {
 	wait := func(d time.Duration) bool {
 		select {
 		case <-ctx.Done():
@@ -167,30 +166,21 @@ func (a *Announcer) rbAnnounce(ctx context.Context, peers *rbPeers, met *meeting
 		}
 	}
 	for c := byte(1); c <= 3; c++ {
-		if err := send(a.rbClaim1(c), nil); err != nil || !wait(300*time.Millisecond) {
+		if err := send(a.rbClaim1(c), a.Broadcast); err != nil || !wait(300*time.Millisecond) {
 			return err
 		}
 	}
 	for c := byte(1); c <= 6; c++ {
 		for _, d := range rekordboxClaimDevices {
-			if err := send(a.rbClaim2(d, c), nil); err != nil || !wait(200*time.Millisecond) {
+			if err := send(a.rbClaim2(d, c), a.Broadcast); err != nil || !wait(200*time.Millisecond) {
 				return err
 			}
 		}
 	}
 	a.trace("rekordbox: online as device " + a.Name)
 	for {
-		forgotten := met.forgotten(time.Now())
-		for _, player := range forgotten {
-			a.trace("rekordbox: rejoining " + player.String() + ", which forgot this source")
-			if err := send(a.rbGoodbye(), net.UDPAddrFromAddrPort(netip.AddrPortFrom(player, DiscoveryPort))); err != nil {
-				return err
-			}
-		}
-		if len(forgotten) == 0 {
-			if err := send(a.rbKeepAlive(byte(peers.count()+1)), nil); err != nil {
-				return err
-			}
+		if err := a.keepAlive(met, a.rbKeepAlive(byte(peers.count()+1)), send); err != nil {
+			return err
 		}
 		if !wait(untilTurn(time.Now(), a.Number)) {
 			return nil
