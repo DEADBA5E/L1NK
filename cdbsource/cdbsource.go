@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"hash/fnv"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -14,7 +13,7 @@ import (
 	"sync"
 
 	cdb "github.com/DEADBA5E/CDB"
-	"github.com/DEADBA5E/CDB/folder"
+	"github.com/DEADBA5E/CDB/source"
 	"github.com/cockroachdb/errors"
 
 	"github.com/DEADBA5E/DEADBEA7/beat/grid"
@@ -41,21 +40,22 @@ type Source struct {
 	tracks        []masterdb.Track
 }
 
-func Open(ctx context.Context, path string) (*Source, error) {
-	db, err := cdb.OpenQuick(ctx, path)
+// ! Open reads the tracks of a library that were asked for.
+func Open(ctx context.Context, src source.Source) (*Source, error) {
+	db, err := cdb.OpenQuick(ctx, src.Library)
 	if err != nil {
 		return nil, errors.Wrap(err, "cdbsource")
 	}
 	s := &Source{db: db}
-	if err := s.load(ctx, filepath.Dir(path)); err != nil {
-		return nil, errors.CombineErrors(errors.Wrapf(err, "cdbsource: %s", path), db.Close())
+	if err := s.load(ctx, src); err != nil {
+		return nil, errors.CombineErrors(errors.Wrapf(err, "cdbsource: %s", src.Library), db.Close())
 	}
 	return s, nil
 }
 
 func (s *Source) Close() error { return s.db.Close() }
 
-func (s *Source) load(ctx context.Context, dir string) error {
+func (s *Source) load(ctx context.Context, src source.Source) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return err
@@ -99,44 +99,35 @@ func (s *Source) load(ctx context.Context, dir string) error {
 			current[a.TrackUuid] = a
 		}
 	}
-	files := map[string]file{}
-	s.trackIDs = map[string]uint32{}
+	rows := map[string][]cdb.CatalogTrack{}
 	for _, o := range observed {
-		if _, ok := files[o.TrackUuid]; ok {
+		rows[o.TrackUuid] = append(rows[o.TrackUuid], o)
+	}
+	s.trackIDs, s.trackUUIDs = map[string]uint32{}, map[uint32]string{}
+	for _, t := range tracks {
+		file, rel, info, ok := src.Audio(t, rows[t.Uuid])
+		if !src.Asked(rel) {
 			continue
 		}
-		if f, ok := locate(o, dir); ok {
-			files[o.TrackUuid] = f
-		}
-	}
-	s.trackUUIDs = map[uint32]string{}
-	for _, t := range tracks {
-		f, ok := files[t.Uuid]
 		if !ok {
 			s.Missing++
 			continue
 		}
+		if file, err = filepath.Abs(file); err != nil {
+			return err
+		}
+		t = t.Analyzed(current[t.Uuid])
 		row := masterdb.Track{
 			Album: albumNames[value(t.AlbumUuid)], Artist: artistNames[value(t.ArtistUuid)],
 			BPM: int(value(t.Bpm100)), BitRate: int(value(t.Bitrate)), ColorID: colorID(value(t.Color)), Comment: value(t.Comment),
-			FileSize: f.size, FileType: masterdb.FileType(f.path), FolderPath: f.path, Genre: masterdb.NameID("genre", value(t.Genre)),
-			ID: assign(s.trackUUIDs, t.Uuid), Label: masterdb.NameID("label", value(t.RecordLabel)), Length: int(value(t.Duration)),
+			FileSize: info.Size(), FileType: masterdb.FileType(file), FolderPath: file, Genre: masterdb.NameID("genre", value(t.Genre)),
+			ID: assign(s.trackUUIDs, t.Uuid), Key: masterdb.NameID("key", library.CamelotName(value(t.Key))), Label: masterdb.NameID("label", value(t.RecordLabel)), Length: int(value(t.Duration)),
 			OriginalArtist: artistNames[value(t.OriginalArtistUuid)], PlayCount: int(value(t.PlayCount)),
 			Rating: int(value(t.Rating)), ReleaseYear: int(value(t.Year)), Remixer: artistNames[value(t.RemixerUuid)],
 			SampleRate: int(value(t.SampleRate)), Title: value(t.Title), TrackNo: int(value(t.TrackNumber)),
 		}
-		key := value(t.Key)
-		if a, ok := current[t.Uuid]; ok {
-			if bpm := value(a.Bpm100); bpm > 0 {
-				row.BPM = int(bpm)
-			}
-			if a.Key != nil {
-				key = *a.Key
-			}
-		}
-		row.Key = masterdb.NameID("key", library.CamelotName(key))
 		if row.Title == "" {
-			row.Title = strings.TrimSuffix(filepath.Base(f.path), filepath.Ext(f.path))
+			row.Title = strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		}
 		if t.AddedAt != nil {
 			row.DateCreated, row.CreatedAt = t.AddedAt.Time, t.AddedAt.Local().Format(created)
@@ -153,6 +144,21 @@ func (s *Source) load(ctx context.Context, dir string) error {
 		}
 	}
 	s.artists, s.albums = names(s.tracks, func(t masterdb.Track) masterdb.Named { return t.Artist }), names(s.tracks, func(t masterdb.Track) masterdb.Named { return t.Album })
+	if !src.Asked("") {
+		size := map[string]int64{}
+		for _, p := range playlists {
+			entries, err := q.ListPlaylistTracks(ctx, p.Uuid)
+			if err != nil {
+				return err
+			}
+			for _, e := range entries {
+				if _, ok := s.trackIDs[e.CatalogTrackUuid]; ok {
+					size[p.Uuid]++
+				}
+			}
+		}
+		playlists = source.Used(playlists, size)
+	}
 	s.playlistUUIDs = map[uint32]string{}
 	playlistIDs := map[string]uint32{}
 	for _, p := range playlists {
@@ -169,34 +175,6 @@ func (s *Source) load(ctx context.Context, dir string) error {
 		s.playlists = append(s.playlists, row)
 	}
 	return nil
-}
-
-type file struct {
-	path string
-	size int64
-}
-
-// ! locate finds a track's file where it was imported from, or next to the library when both were moved.
-func locate(t cdb.CatalogTrack, dir string) (file, bool) {
-	var paths []string
-	if t.FileUri != nil {
-		if p, err := folder.URIPath(*t.FileUri); err == nil && p != "" {
-			paths = append(paths, p)
-		}
-	}
-	if t.FilePath != nil {
-		paths = append(paths, filepath.Join(dir, filepath.FromSlash(*t.FilePath)))
-	}
-	for _, p := range paths {
-		abs, err := filepath.Abs(p)
-		if err != nil {
-			continue
-		}
-		if st, err := os.Stat(abs); err == nil && st.Mode().IsRegular() {
-			return file{path: abs, size: st.Size()}, true
-		}
-	}
-	return file{}, false
 }
 
 func value[T any](p *T) T {
@@ -275,19 +253,7 @@ func (s *Source) AllCues(trackID uint32) ([]masterdb.Cue, error) {
 	}
 	out := make([]masterdb.Cue, 0, len(rows))
 	for _, c := range rows {
-		cue := masterdb.Cue{
-			Color: -1, Comment: value(c.Comment), ContentID: trackID, ID: uint32(c.CueIndex + 1),
-			InMsec: int(value(c.TimeMs)), Kind: int(value(c.HotCue)), OutMsec: -1,
-		}
-		if cue.Kind == 0 {
-			cue.Color = int(value(c.ColorID)) - 1
-		} else {
-			cue.ColorTableIndex = int(value(c.ColorID))
-		}
-		if c.LoopTimeMs != nil {
-			cue.OutMsec = int(*c.LoopTimeMs)
-		}
-		out = append(out, cue)
+		out = append(out, masterdb.CueOf(trackID, uint32(c.CueIndex+1), c))
 	}
 	return out, nil
 }

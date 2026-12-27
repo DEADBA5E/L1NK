@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	cdb "github.com/DEADBA5E/CDB"
+	"github.com/DEADBA5E/CDB/source"
 
 	"github.com/DEADBA5E/L1NK/dbserver"
 	"github.com/DEADBA5E/L1NK/library"
@@ -64,7 +65,7 @@ func fixture(t *testing.T) string {
 
 func open(t *testing.T, path string) *Source {
 	t.Helper()
-	s, err := Open(t.Context(), path)
+	s, err := Open(t.Context(), source.Source{Library: path, Root: filepath.Dir(path)})
 	if err != nil {
 		t.Fatal(err)
 	}

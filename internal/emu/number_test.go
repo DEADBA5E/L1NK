@@ -33,8 +33,8 @@ func TestNumbers(t *testing.T) {
 			name   string
 			target emu.Target
 		}{
-			{name: "cdj-3000", target: emu.CDJ3000},
-			{name: "cdj-3000-aux", target: emu.CDJ3000Aux},
+			{name: "cdj-3000-3.22", target: emu.CDJ3000v322},
+			{name: "cdj-3000-3.30", target: emu.CDJ3000v330},
 			{name: "omnis-duo-1.23", target: emu.OmnisDuov123},
 			{name: "omnis-duo-2.00", target: emu.OmnisDuov200},
 		} {
@@ -71,8 +71,8 @@ func TestNumbers(t *testing.T) {
 			target emu.Target
 			want   []int
 		}{
-			{mode: "cdj", name: "cdj-3000", taken: 17, target: emu.CDJ3000, want: []int{18, 41}},
-			{mode: "cdj", name: "cdj-3000-aux", taken: 17, target: emu.CDJ3000Aux, want: []int{18, 41}},
+			{mode: "cdj", name: "cdj-3000-3.22", taken: 17, target: emu.CDJ3000v322, want: []int{18, 41}},
+			{mode: "cdj", name: "cdj-3000-3.30", taken: 17, target: emu.CDJ3000v330, want: []int{18, 41}},
 			{mode: "rekordbox", name: "omnis-duo-1.23", taken: 41, target: emu.OmnisDuov123, want: []int{42, 43}},
 			{mode: "rekordbox", name: "omnis-duo-2.00", taken: 41, target: emu.OmnisDuov200, want: []int{42, 43}},
 		} {

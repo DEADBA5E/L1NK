@@ -1,7 +1,7 @@
 github.com/DEADBA5E/C0DE v0.0.0-20261201173357-b5ad1c010aa0 h1:QwVAhmhL3fV2y6rkMO7EbTqsvSX7anbdUgJhFGTMvSk=
 github.com/DEADBA5E/C0DE v0.0.0-20261201173357-b5ad1c010aa0/go.mod h1:QMpRuAx8w0PviOBvlQGovrtlVhKpPxcNWGphgKf6jPE=
-github.com/DEADBA5E/CDB v0.4.0 h1:6c/gfCV+LhJyt10Gs9lrcn1Z3kXvNijvmKnLZ/FQ8J8=
-github.com/DEADBA5E/CDB v0.4.0/go.mod h1:n9ItYSL+FkmV4ZdAoCptzEoeIne9w6XWWlZxoHUdDTw=
+github.com/DEADBA5E/CDB v0.6.0 h1:90rK3QTPxQ+l/m5OCY7FvF9Ix4ztTbcI1rmZbsLLIjc=
+github.com/DEADBA5E/CDB v0.6.0/go.mod h1:zCBalSTvJcVmuCm/lDOjIEvUqm9aN0aUSLOexciY2i8=
 github.com/DEADBA5E/DEADBEA7 v0.0.0-20261130221625-df4a2dd54c28 h1:bsk1QvLYcp8tyqWlgzv4gVLj0NvMRzNRRZtT6myM/L4=
 github.com/DEADBA5E/DEADBEA7 v0.0.0-20261130221625-df4a2dd54c28/go.mod h1:PaiSxcHTF3y14fjEh8BCrgAa7r7qtvqTt1JiLzxD6CY=
 github.com/bufbuild/protocompile v0.14.1 h1:iA73zAf/fyljNjQKwYzUHD6AD4R8KMasmwa/FBatYVw=

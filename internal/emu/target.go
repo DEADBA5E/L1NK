@@ -41,10 +41,9 @@ func omnisDuo(model string) Target {
 	}
 }
 
-// ! CDJ3000Aux is a second firmware to compare with, 3.30, which was recalled: replace it with a later one.
 var (
-	CDJ3000      = cdj3000("cdj3000v322")
-	CDJ3000Aux   = cdj3000("cdj3000v330")
+	CDJ3000v322  = cdj3000("cdj3000v322")
+	CDJ3000v330  = cdj3000("cdj3000v330")
 	OmnisDuov123 = omnisDuo("omnisduov123")
 	OmnisDuov200 = omnisDuo("omnisduo")
 )

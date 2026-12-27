@@ -2,6 +2,7 @@ package export
 
 import (
 	"cmp"
+	"context"
 	"io/fs"
 	"os"
 	"path"
@@ -10,11 +11,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DEADBA5E/L1NK/masterdb"
+	cdb "github.com/DEADBA5E/CDB"
+	"github.com/DEADBA5E/CDB/anlz"
+	"github.com/DEADBA5E/CDB/onelib"
+	"github.com/DEADBA5E/CDB/pdb"
 	"github.com/cockroachdb/errors"
+
+	"github.com/DEADBA5E/L1NK/masterdb"
 )
 
-const Database = "PIONEER/rekordbox/export.pdb"
+const Database = pdb.Path
 
 type Source struct {
 	Dir       string
@@ -37,37 +43,65 @@ func Open(root string) (*Source, error) {
 	return OpenFS(os.DirFS("/"), filepath.ToSlash(dir))
 }
 
-func OpenFS(fsys fs.FS, dir string) (*Source, error) {
+// ! Is reports whether a folder is the root of an exported drive.
+func Is(root string) bool {
+	_, err := Stat(os.DirFS(root))
+	return err == nil
+}
+
+// ! Stat describes the database that OpenFS reads from a drive.
+func Stat(fsys fs.FS) (fs.FileInfo, error) {
+	info, err := fs.Stat(fsys, Database)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fs.Stat(fsys, onelib.LibraryPath)
+	}
+	return info, err
+}
+
+// ! tables reads the database that every player has understood, or else the OneLibrary one, which is all that some
+// ! drives have.
+func tables(fsys fs.FS, dir string) (onelib.Tables, error) {
 	b, err := fs.ReadFile(fsys, name(path.Join(dir, Database)))
+	if err == nil {
+		return pdb.ReadAll(b)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return onelib.Tables{}, err
+	}
+	if b, err = fs.ReadFile(fsys, name(path.Join(dir, onelib.LibraryPath))); err != nil {
+		return onelib.Tables{}, err
+	}
+	return onelib.Read(context.Background(), b)
+}
+
+func OpenFS(fsys fs.FS, dir string) (*Source, error) {
+	t, err := tables(fsys, dir)
 	if err != nil {
 		return nil, errors.Wrap(err, "export")
 	}
-	t, err := tables(b)
-	if err != nil {
-		return nil, err
+	rows := func(table string) []onelib.Row {
+		if t.Tables[table] == nil {
+			return nil
+		}
+		return t.Tables[table].Rows
 	}
-	s := &Source{Dir: dir, FS: fsys, entries: entries(t[tablePlaylistEntries], 8, 4, 0), history: entries(t[tableHistoryEntries], 4, 0, 8)}
-	names := func(kind uint32, id int, name func(row) int) map[uint32]string {
+	names := func(table, id, column string) map[uint32]string {
 		out := map[uint32]string{}
-		for _, r := range t[kind] {
-			out[r.u32(id)] = r.str(name(r))
+		for _, r := range rows(table) {
+			out[uint32(number(r, id))] = text(r, column)
 		}
 		return out
 	}
-	at := func(ofs int) func(row) int { return func(row) int { return ofs } }
-	artists := names(tableArtists, 0x04, func(r row) int { return nameOffset(r, 0x09, 0x0a) })
-	albums := names(tableAlbums, 0x0c, func(r row) int { return nameOffset(r, 0x15, 0x16) })
-	genres, keys, labels := names(tableGenres, 0, at(0x04)), names(tableKeys, 0, at(0x08)), names(tableLabels, 0, at(0x04))
-	artwork := names(tableArtwork, 0, at(0x04))
+	s := &Source{Dir: dir, FS: fsys, entries: entries(rows("playlist_content"), "playlist_id"), history: entries(rows("history_content"), "history_id")}
+	albums, artists, artwork := names("album", "album_id", "name"), names("artist", "artist_id", "name"), names("image", "image_id", "path")
+	genres, keys, labels := names("genre", "genre_id", "name"), names("key", "key_id", "name"), names("label", "label_id", "name")
 	s.artists, s.albums = sorted(artists), sorted(albums)
-	for _, r := range t[tableColors] {
-		id := uint32(r.u16(0x05))
-		s.colors = append(s.colors, masterdb.Color{Comment: r.str(0x08), ID: id, SortKey: int(id)})
+	for _, c := range sorted(names("color", "color_id", "name")) {
+		s.colors = append(s.colors, masterdb.Color{Comment: c.Name, ID: c.ID, SortKey: int(c.ID)})
 	}
-	slices.SortFunc(s.colors, func(a, b masterdb.Color) int { return cmp.Compare(a.ID, b.ID) })
-	for _, r := range t[tablePlaylistTree] {
-		p := masterdb.Playlist{ID: r.u32(0x0c), Name: r.str(0x14), ParentID: r.u32(0), Seq: int(r.u32(0x08))}
-		if r.u32(0x10) != 0 {
+	for _, r := range rows("playlist") {
+		p := masterdb.Playlist{ID: uint32(number(r, "playlist_id")), Name: text(r, "name"), ParentID: uint32(number(r, "playlist_id_parent")), Seq: int(number(r, "sequenceNo"))}
+		if number(r, "attribute") != 0 {
 			p.Attribute = masterdb.AttributeFolder
 		}
 		s.playlists = append(s.playlists, p)
@@ -75,29 +109,29 @@ func OpenFS(fsys fs.FS, dir string) (*Source, error) {
 	slices.SortFunc(s.playlists, func(a, b masterdb.Playlist) int {
 		return cmp.Or(cmp.Compare(a.ParentID, b.ParentID), cmp.Compare(a.Seq, b.Seq), cmp.Compare(a.ID, b.ID))
 	})
-	for _, r := range t[tableHistoryLists] {
-		s.histories = append(s.histories, masterdb.History{ID: r.u32(0), Name: r.str(0x04)})
+	for _, r := range rows("history") {
+		s.histories = append(s.histories, masterdb.History{ID: uint32(number(r, "history_id")), Name: text(r, "name")})
 	}
 	numberHistories(s.histories)
-	named := func(m map[uint32]string, id uint32) masterdb.Named {
-		if id == 0 {
-			return masterdb.Named{}
+	for _, r := range rows("content") {
+		named := func(m map[uint32]string, column string) masterdb.Named {
+			id := uint32(number(r, column))
+			if id == 0 {
+				return masterdb.Named{}
+			}
+			return masterdb.Named{ID: id, Name: m[id]}
 		}
-		return masterdb.Named{ID: id, Name: m[id]}
-	}
-	for _, r := range t[tableTracks] {
-		str := func(i int) string { return r.strAt(r.u16(0x5e + 2*i)) }
-		file := str(20)
+		file := text(r, "path")
 		tr := masterdb.Track{
-			Album: named(albums, r.u32(0x40)), AnalysisDataPath: str(14), Artist: named(artists, r.u32(0x44)),
-			BPM: int(r.u32(0x38)), BitRate: int(r.u32(0x30)), ColorID: uint32(r.u8(0x58)), Comment: str(16),
-			FileSize: int64(r.u32(0x10)), FileType: masterdb.FileType(file), FolderPath: s.abs(file), Genre: named(genres, r.u32(0x3c)),
-			ID: r.u32(0x48), ImagePath: artwork[r.u32(0x1c)], Key: named(keys, r.u32(0x20)), Label: named(labels, r.u32(0x28)),
-			Length: int(r.u16(0x54)), OriginalArtist: named(artists, r.u32(0x24)), PlayCount: int(r.u16(0x4e)),
-			Rating: int(r.u8(0x59)), ReleaseYear: int(r.u16(0x50)), Remixer: named(artists, r.u32(0x2c)),
-			SampleRate: int(r.u32(0x08)), Title: str(17), TrackNo: int(r.u32(0x34)),
+			Album: named(albums, "album_id"), AnalysisDataPath: text(r, "analysisDataFilePath"), Artist: named(artists, "artist_id_artist"),
+			BPM: int(number(r, "bpmx100")), BitRate: int(number(r, "bitrate")), ColorID: uint32(number(r, "color_id")), Comment: text(r, "djComment"),
+			FileSize: number(r, "fileSize"), FileType: masterdb.FileType(file), FolderPath: s.abs(file), Genre: named(genres, "genre_id"),
+			ID: uint32(number(r, "content_id")), ImagePath: artwork[uint32(number(r, "image_id"))], Key: named(keys, "key_id"), Label: named(labels, "label_id"),
+			Length: int(number(r, "length")), OriginalArtist: named(artists, "artist_id_originalArtist"), PlayCount: int(number(r, "djPlayCount")),
+			Rating: int(number(r, "rating")), ReleaseYear: int(number(r, "releaseYear")), Remixer: named(artists, "artist_id_remixer"),
+			SampleRate: int(number(r, "samplingRate")), Title: text(r, "title"), TrackNo: int(number(r, "trackNo")),
 		}
-		if added, err := time.Parse(time.DateOnly, str(10)); err == nil {
+		if added, err := time.Parse(time.DateOnly, text(r, "dateAdded")); err == nil {
 			tr.DateCreated = added
 		}
 		s.tracks = append(s.tracks, tr)
@@ -106,11 +140,14 @@ func OpenFS(fsys fs.FS, dir string) (*Source, error) {
 	return s, nil
 }
 
-func nameOffset(r row, near, far int) int {
-	if r.u16(0)&0x04 != 0 {
-		return int(r.u16(far))
-	}
-	return int(r.u8(near))
+func number(r onelib.Row, column string) int64 {
+	n, _ := r[column].(int64)
+	return n
+}
+
+func text(r onelib.Row, column string) string {
+	s, _ := r[column].(string)
+	return s
 }
 
 func sorted(m map[uint32]string) []masterdb.Named {
@@ -122,10 +159,10 @@ func sorted(m map[uint32]string) []masterdb.Named {
 	return out
 }
 
-func entries(rows []row, list, track, index int) map[uint32][]masterdb.Entry {
+func entries(rows []onelib.Row, list string) map[uint32][]masterdb.Entry {
 	out := map[uint32][]masterdb.Entry{}
 	for _, r := range rows {
-		e := masterdb.Entry{ContentID: r.u32(track), PlaylistID: r.u32(list), TrackNo: int(r.u32(index))}
+		e := masterdb.Entry{ContentID: uint32(number(r, "content_id")), PlaylistID: uint32(number(r, list)), TrackNo: int(number(r, "sequenceNo"))}
 		out[e.PlaylistID] = append(out[e.PlaylistID], e)
 	}
 	for _, es := range out {
@@ -160,7 +197,23 @@ func (s *Source) AllCues(trackID uint32) ([]masterdb.Cue, error) {
 	if !ok || s.tracks[i].AnalysisDataPath == "" {
 		return nil, nil
 	}
-	return cues(s.FS, trackID, s.abs(s.tracks[i].AnalysisDataPath))
+	base := strings.TrimSuffix(s.abs(s.tracks[i].AnalysisDataPath), ".DAT")
+	var files []cdb.AnalysisFile
+	for _, ext := range []string{"DAT", "EXT"} {
+		b, err := fs.ReadFile(s.FS, name(base+"."+ext))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, errors.Wrap(err, "export: cues")
+		}
+		files = append(files, cdb.AnalysisFile{Data: b, Kind: ext})
+	}
+	var out []masterdb.Cue
+	for _, c := range anlz.Cues(files) {
+		out = append(out, masterdb.CueOf(trackID, trackID<<8|uint32(c.CueIndex), c))
+	}
+	return out, nil
 }
 
 func (*Source) Categories() ([]masterdb.Category, error) {

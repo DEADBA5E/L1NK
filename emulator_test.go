@@ -84,9 +84,9 @@ func TestEmulatorLink(t *testing.T) {
 	if testing.Short() {
 		t.Skip("loads a track on an emulated CDJ-3000")
 	}
-	app, iface := os.Getenv("L1NK_EMULATOR"), os.Getenv("L1NK_INTERFACE")
+	app, iface := os.Getenv("L1NK_CDJ3K_EMU"), os.Getenv("L1NK_INTERFACE")
 	if app == "" || iface == "" {
-		t.Skip("set L1NK_EMULATOR, L1NK_INTERFACE and L1NK_MASTERDB or L1NK_CATALOG, and quit rekordbox, to load a track from L1NK on an emulated CDJ-3000")
+		t.Skip("set L1NK_CDJ3K_EMU, L1NK_INTERFACE and L1NK_MASTERDB or L1NK_CATALOG, and quit rekordbox, to load a track from L1NK on an emulated CDJ-3000")
 	}
 	t.Run("Load", func(t *testing.T) {
 		for _, tc := range []struct {

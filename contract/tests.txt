@@ -96,6 +96,14 @@ github.com/DEADBA5E/L1NK/cdbsource
     same-name
     stored
     track
+github.com/DEADBA5E/L1NK/cdbsource_test
+  TestShared
+    source
+      OneLibrary-drive
+      OneLibrary-player
+      PDB-drive
+      PDB-player
+      library
 github.com/DEADBA5E/L1NK/dbserver_test
   TestMessage
     Reject
@@ -151,6 +159,7 @@ github.com/DEADBA5E/L1NK/internal/command
   TestOpen
     nothing-there
     source
+      OneLibrary-export
       catalog
       export
       folder
@@ -158,6 +167,11 @@ github.com/DEADBA5E/L1NK/internal/command
       master.db
       player
       rekordbox
+  TestScope
+    serve
+      everything
+      file
+      folder
   TestUsage
     args
       cabinet-as-cdj
@@ -179,41 +193,47 @@ github.com/DEADBA5E/L1NK/internal/emu
       exact
       lookalike
 github.com/DEADBA5E/L1NK/internal/emu_test
+  TestLibrary [slow]
+    Browse
+      cdj-3000-3.22
+      cdj-3000-3.30
+      omnis-duo-1.23
+      omnis-duo-2.00
   TestNumbers [slow]
     Assigned
-      cdj-3000
-      cdj-3000-aux
+      cdj-3000-3.22
+      cdj-3000-3.30
       omnis-duo-1.23
       omnis-duo-2.00
     Supported
-      cdj-3000
-      cdj-3000-aux
+      cdj-3000-3.22
+      cdj-3000-3.30
       omnis-duo-1.23
       omnis-duo-2.00
   TestPlayers [slow]
     Category
-      cdj-3000
-      cdj-3000-aux
+      cdj-3000-3.22
+      cdj-3000-3.30
       omnis-duo-1.23
       omnis-duo-2.00
     Drill
-      cdj-3000
-      cdj-3000-aux
+      cdj-3000-3.22
+      cdj-3000-3.30
       omnis-duo-1.23
       omnis-duo-2.00
     Page
-      cdj-3000
-      cdj-3000-aux
+      cdj-3000-3.22
+      cdj-3000-3.30
       omnis-duo-1.23
       omnis-duo-2.00
     Sort
-      cdj-3000
-      cdj-3000-aux
+      cdj-3000-3.22
+      cdj-3000-3.30
       omnis-duo-1.23
       omnis-duo-2.00
     Stick
-      cdj-3000
-      cdj-3000-aux
+      cdj-3000-3.22
+      cdj-3000-3.30
       omnis-duo-1.23
       omnis-duo-2.00
 github.com/DEADBA5E/L1NK/library
@@ -636,6 +656,7 @@ github.com/DEADBA5E/L1NK/nowplaying_test
       tag
       untagged
     Media
+      OneLibrary-only
       dbserver-until-export-loads
       swapped-media
     NFS

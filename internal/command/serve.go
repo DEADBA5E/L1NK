@@ -74,7 +74,7 @@ func (t tool) serve() cli.Command {
 On a player, choose it as a LINK or WLAN source.
 
 SRC can be:
-  a music folder or a .cdb library
+  a music folder, a folder or file in it, or a .cdb library
   a rekordbox USB or SD export, such as /Volumes/USB
   a player's own USB (C) or SD (B) slot, such as nfs://192.168.1.20/C
   the rekordbox collection's folder, ~/Library/Pioneer/rekordbox
@@ -167,7 +167,7 @@ func isFile(names ...string) bool {
 
 func (t tool) open(ctx context.Context, src string, cfg *l1nk.Config) (io.Closer, error) {
 	switch {
-	case strings.HasPrefix(src, "nfs://"), isFile(src, filepath.FromSlash(export.Database)):
+	case strings.HasPrefix(src, "nfs://"), export.Is(src):
 		cfg.Export = src
 		return nothing{}, nil
 	case filepath.Base(src) == masterDB && isFile(src):
@@ -176,8 +176,6 @@ func (t tool) open(ctx context.Context, src string, cfg *l1nk.Config) (io.Closer
 	case isFile(src, masterDB):
 		cfg.DB, cfg.Share = filepath.Join(src, masterDB), filepath.Join(src, "share")
 		return nothing{}, nil
-	case source.IsLibrary(src):
-		return t.openLibrary(ctx, src, cfg)
 	case catalog.Is(src):
 		c, err := catalog.Open(src)
 		if err != nil {
@@ -193,16 +191,16 @@ func (t tool) open(ctx context.Context, src string, cfg *l1nk.Config) (io.Closer
 	if !found[0].Exists {
 		return nil, errors.Newf("%s has no library yet; run \"deadbea7 analyze\" on it first", found[0].Root)
 	}
-	return t.openLibrary(ctx, found[0].Library, cfg)
+	return t.openLibrary(ctx, found[0], cfg)
 }
 
-func (t tool) openLibrary(ctx context.Context, file string, cfg *l1nk.Config) (io.Closer, error) {
-	s, err := cdbsource.Open(ctx, file)
+func (t tool) openLibrary(ctx context.Context, src source.Source, cfg *l1nk.Config) (io.Closer, error) {
+	s, err := cdbsource.Open(ctx, src)
 	if err != nil {
 		return nil, err
 	}
 	cfg.Source, cfg.Waveforms = s, library.WaveformsLibrary
-	t.log("serving " + file)
+	t.log("serving " + src.Library)
 	if s.Missing > 0 {
 		t.log(fmt.Sprintf("%d tracks have no file and are left out", s.Missing))
 	}
