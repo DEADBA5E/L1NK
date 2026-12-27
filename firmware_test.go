@@ -37,9 +37,9 @@ func slotSetting(root string, slot int, key string) (string, error) {
 }
 
 func TestFirmwareDiscovery(t *testing.T) {
-	app, root := os.Getenv("L1NK_EMULATOR"), os.Getenv("L1NK_SLOT_DIR")
+	app, root := os.Getenv("L1NK_CDJ3K_EMU"), os.Getenv("L1NK_SLOT_DIR")
 	if app == "" || root == "" {
-		t.Skip("set L1NK_EMULATOR to the cdj3k-emu binary and L1NK_SLOT_DIR to its slot folder; set L1NK_DISCOVERY_ADDRESS to the decks' broadcast address, such as 169.254.255.255, when another app holds UDP port 50000")
+		t.Skip("set L1NK_CDJ3K_EMU to the cdj3k-emu binary and L1NK_SLOT_DIR to its slot folder; set L1NK_DISCOVERY_ADDRESS to the decks' broadcast address, such as 169.254.255.255, when another app holds UDP port 50000")
 	}
 	t.Run("Discovery", func(t *testing.T) {
 		for _, version := range []string{"3.22"} {

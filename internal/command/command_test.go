@@ -5,10 +5,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	cdb "github.com/DEADBA5E/CDB"
+	"github.com/DEADBA5E/CDB/cdbtest"
 
 	l1nk "github.com/DEADBA5E/L1NK"
 	"github.com/DEADBA5E/L1NK/cdbsource"
@@ -55,8 +57,9 @@ func TestOpen(t *testing.T) {
 		}
 		return file
 	}
-	usb, rekordbox, synced, music := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	usb, stick, rekordbox, synced, music := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	touch(usb, "PIONEER", "rekordbox", "export.pdb")
+	touch(stick, "PIONEER", "rekordbox", "exportLibrary.db")
 	master := touch(rekordbox, "master.db")
 	touch(synced, "index.json")
 	touch(synced, "anlz", "1.DAT")
@@ -77,6 +80,7 @@ func TestOpen(t *testing.T) {
 			src   string
 		}{
 			{check: func(c l1nk.Config) bool { return c.Export == usb && c.Source == nil }, name: "export", src: usb},
+			{check: func(c l1nk.Config) bool { return c.Export == stick && c.Source == nil }, name: "OneLibrary-export", src: stick},
 			{check: func(c l1nk.Config) bool { return c.Export == "nfs://10.0.0.1/C" }, name: "player", src: "nfs://10.0.0.1/C"},
 			{check: func(c l1nk.Config) bool { return c.DB == master && c.Share == filepath.Join(rekordbox, "share") }, name: "rekordbox", src: rekordbox},
 			{check: func(c l1nk.Config) bool { return c.DB == master && c.Share == filepath.Join(rekordbox, "share") }, name: "master.db", src: master},
@@ -100,6 +104,53 @@ func TestOpen(t *testing.T) {
 	t.Run("nothing-there", func(t *testing.T) {
 		if _, err := quiet.open(t.Context(), t.TempDir(), &l1nk.Config{}); err == nil || !strings.Contains(err.Error(), "deadbea7 analyze") {
 			t.Errorf("error %v", err)
+		}
+	})
+}
+
+func TestScope(t *testing.T) {
+	music := t.TempDir()
+	db, err := cdbtest.Shared(t.Context(), music)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	quiet := tool{err: io.Discard, out: io.Discard}
+	t.Run("serve", func(t *testing.T) {
+		for _, tc := range []struct {
+			name      string
+			playlists []string
+			src       string
+			tracks    []string
+		}{
+			{name: "everything", playlists: []string{"Gigs", "NYE", "Set"}, tracks: []string{"Analysis wins", "No analysis", "Tags fill in"}},
+			{name: "folder", playlists: []string{"Gigs", "NYE"}, src: "Techno", tracks: []string{"No analysis"}},
+			{name: "file", playlists: []string{"Set"}, src: "House/two.wav", tracks: []string{"Tags fill in"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var cfg l1nk.Config
+				c, err := quiet.open(t.Context(), filepath.Join(music, tc.src), &cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer c.Close()
+				var playlists, tracks []string
+				found, _ := cfg.Source.Tracks()
+				for _, track := range found {
+					tracks = append(tracks, track.Title)
+				}
+				lists, _ := cfg.Source.Playlists()
+				for _, list := range lists {
+					playlists = append(playlists, list.Name)
+				}
+				slices.Sort(playlists)
+				slices.Sort(tracks)
+				if !slices.Equal(playlists, tc.playlists) || !slices.Equal(tracks, tc.tracks) {
+					t.Errorf("playlists %q, tracks %q", playlists, tracks)
+				}
+			})
 		}
 	})
 }

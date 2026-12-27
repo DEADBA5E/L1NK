@@ -4,7 +4,6 @@ package emu_test
 
 import (
 	"cmp"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -19,8 +18,6 @@ import (
 	"github.com/DEADBA5E/L1NK/masterdb"
 	"github.com/DEADBA5E/L1NK/masterdb/masterdbtest"
 )
-
-var checkout = flag.String("emu", "", "run the player tests in this cdj-nxs2-qemu checkout")
 
 const (
 	stopBefore = 5 * time.Second
@@ -82,8 +79,9 @@ func stick(t *testing.T) string {
 
 func emulator(t *testing.T) *emu.Emulator {
 	t.Helper()
-	if *checkout == "" {
-		t.Skip("run with -emu <cdj-nxs2-qemu checkout> to browse L1NK on emulated CDJ-3000 and OMNIS-DUO players")
+	checkout := os.Getenv("CDJ_EMULATOR")
+	if checkout == "" {
+		t.Skip("CDJ_EMULATOR doesn't name a cdj-nxs2-qemu checkout to browse L1NK on emulated CDJ-3000 and OMNIS-DUO players")
 	}
 	dir, err := os.MkdirTemp("", "l1nk-emu-")
 	if err != nil {
@@ -96,7 +94,7 @@ func emulator(t *testing.T) *emu.Emulator {
 		}
 		_ = os.RemoveAll(dir)
 	})
-	e, err := emu.Open(*checkout, dir)
+	e, err := emu.Open(checkout, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,8 +211,8 @@ func TestPlayers(t *testing.T) {
 			name   string
 			target emu.Target
 		}{
-			{name: "cdj-3000", target: emu.CDJ3000},
-			{name: "cdj-3000-aux", target: emu.CDJ3000Aux},
+			{name: "cdj-3000-3.22", target: emu.CDJ3000v322},
+			{name: "cdj-3000-3.30", target: emu.CDJ3000v330},
 			{name: "omnis-duo-1.23", target: emu.OmnisDuov123},
 			{name: "omnis-duo-2.00", target: emu.OmnisDuov200},
 		} {
@@ -249,8 +247,8 @@ func TestPlayers(t *testing.T) {
 			name   string
 			target emu.Target
 		}{
-			{name: "cdj-3000", target: emu.CDJ3000},
-			{name: "cdj-3000-aux", target: emu.CDJ3000Aux},
+			{name: "cdj-3000-3.22", target: emu.CDJ3000v322},
+			{name: "cdj-3000-3.30", target: emu.CDJ3000v330},
 			{name: "omnis-duo-1.23", target: emu.OmnisDuov123},
 			{name: "omnis-duo-2.00", target: emu.OmnisDuov200},
 		} {
@@ -283,8 +281,8 @@ func TestPlayers(t *testing.T) {
 			name   string
 			target emu.Target
 		}{
-			{name: "cdj-3000", target: emu.CDJ3000},
-			{name: "cdj-3000-aux", target: emu.CDJ3000Aux},
+			{name: "cdj-3000-3.22", target: emu.CDJ3000v322},
+			{name: "cdj-3000-3.30", target: emu.CDJ3000v330},
 			{name: "omnis-duo-1.23", target: emu.OmnisDuov123},
 			{name: "omnis-duo-2.00", target: emu.OmnisDuov200},
 		} {
@@ -318,8 +316,8 @@ func TestPlayers(t *testing.T) {
 			name   string
 			target emu.Target
 		}{
-			{name: "cdj-3000", target: emu.CDJ3000},
-			{name: "cdj-3000-aux", target: emu.CDJ3000Aux},
+			{name: "cdj-3000-3.22", target: emu.CDJ3000v322},
+			{name: "cdj-3000-3.30", target: emu.CDJ3000v330},
 			{name: "omnis-duo-1.23", target: emu.OmnisDuov123},
 			{name: "omnis-duo-2.00", target: emu.OmnisDuov200},
 		} {
@@ -350,8 +348,8 @@ func TestPlayers(t *testing.T) {
 			name   string
 			target emu.Target
 		}{
-			{name: "cdj-3000", target: emu.CDJ3000},
-			{name: "cdj-3000-aux", target: emu.CDJ3000Aux},
+			{name: "cdj-3000-3.22", target: emu.CDJ3000v322},
+			{name: "cdj-3000-3.30", target: emu.CDJ3000v330},
 			{name: "omnis-duo-1.23", target: emu.OmnisDuov123},
 			{name: "omnis-duo-2.00", target: emu.OmnisDuov200},
 		} {

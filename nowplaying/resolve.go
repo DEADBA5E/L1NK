@@ -199,7 +199,7 @@ type stamp struct {
 }
 
 func exportStamp(fsys fs.FS) (stamp, error) {
-	info, err := fs.Stat(fsys, export.Database)
+	info, err := export.Stat(fsys)
 	if err != nil {
 		return stamp{}, err
 	}
@@ -295,11 +295,11 @@ func (r *Resolver) export(m Media) *loading {
 		l.at, l.src, l.stamp, l.err = time.Now(), src, st, err
 		close(l.done)
 		if err != nil {
-			r.trace("export.pdb from " + m.Addr.String() + " slot " + strconv.Itoa(int(m.Slot)) + ": " + err.Error())
+			r.trace("export from " + m.Addr.String() + " slot " + strconv.Itoa(int(m.Slot)) + ": " + err.Error())
 			return
 		}
 		tracks, _ := src.Tracks()
-		r.trace("read export.pdb of " + strconv.Itoa(len(tracks)) + " tracks from " + m.Addr.String() + " slot " + strconv.Itoa(int(m.Slot)) + " in " + time.Since(start).Round(time.Millisecond).String())
+		r.trace("read export of " + strconv.Itoa(len(tracks)) + " tracks from " + m.Addr.String() + " slot " + strconv.Itoa(int(m.Slot)) + " in " + time.Since(start).Round(time.Millisecond).String())
 	}()
 	return l
 }

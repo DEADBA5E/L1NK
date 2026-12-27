@@ -117,10 +117,10 @@ func TestExport(t *testing.T) {
 			want []masterdb.Cue
 		}{
 			{id: 1, name: "extended", want: []masterdb.Cue{
+				{Comment: "1.1Bars", InMsec: 1497, Kind: 1, OutMsec: -1},
+				{Comment: "verse", InMsec: 20697, Kind: 2, OutMsec: -1},
 				{InMsec: 203097, Kind: 3, OutMsec: -1},
 				{Comment: "outro loop", InMsec: 260697, Kind: 8, OutMsec: 265497},
-				{Comment: "verse", InMsec: 20697, Kind: 2, OutMsec: -1},
-				{Comment: "1.1Bars", InMsec: 1497, Kind: 1, OutMsec: -1},
 			}},
 			{id: 2, name: "classic", want: []masterdb.Cue{{InMsec: 299, Kind: 1, OutMsec: -1}}},
 			{id: 3, name: "unanalyzed"},

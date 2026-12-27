@@ -396,6 +396,24 @@ func (d *Deck) Log(t testing.TB, re *regexp.Regexp) string {
 	return d.awaitLog(t, re, 0)
 }
 
+// ! Load presses the rotary selector until the deck asks for the cues of the track it is on, as the first press may only
+// ! move to the list, and then waits for the deck to show text about it.
+func (d *Deck) Load(t testing.TB, shows string) {
+	t.Helper()
+	mark := len(d.console(t))
+	var acted time.Time
+	d.await(t, shows+" of a loaded track", patience, func(s Screen) bool {
+		if _, asked := logged(d.console(t)[mark:], regexp.MustCompile(`^db 2b04 `)); asked {
+			return s.Has(shows)
+		}
+		if time.Since(acted) >= settle {
+			d.Press(t, "push")
+			acted = time.Now()
+		}
+		return false
+	})
+}
+
 func (d *Deck) tap(t testing.TB, label string, a area) {
 	t.Helper()
 	s := d.await(t, label, patience, func(s Screen) bool { return s.in(a).Has(label) })

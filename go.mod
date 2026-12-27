@@ -9,7 +9,7 @@ tool (
 )
 
 require (
-	github.com/DEADBA5E/CDB v0.4.0
+	github.com/DEADBA5E/CDB v0.6.0
 	github.com/DEADBA5E/DEADBEA7 v0.0.0-20261130221625-df4a2dd54c28
 	github.com/cockroachdb/errors v1.14.0
 	github.com/grandcat/zeroconf v1.0.0

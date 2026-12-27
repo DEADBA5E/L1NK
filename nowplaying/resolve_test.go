@@ -19,6 +19,9 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/DEADBA5E/CDB/cdbtest"
+	"github.com/DEADBA5E/CDB/onelib"
+
 	"github.com/DEADBA5E/L1NK/dbserver"
 	"github.com/DEADBA5E/L1NK/export"
 	"github.com/DEADBA5E/L1NK/library"
@@ -229,6 +232,31 @@ func TestResolver(t *testing.T) {
 				got, err = r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: 2}, loopback)
 				if err != nil || got.Via != "export" || got.Title != "new key" || mounts != 2 {
 					t.Fatalf("track %+v after %d mounts", got, mounts)
+				}
+			}},
+			{name: "OneLibrary-only", test: func(t *testing.T) {
+				music, drive := t.TempDir(), t.TempDir()
+				db, err := cdbtest.Shared(t.Context(), music)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer db.Close()
+				if err := cdbtest.Drive(t.Context(), db, music, drive, onelib.LibraryPath); err != nil {
+					t.Fatal(err)
+				}
+				src, err := export.Open(drive)
+				if err != nil {
+					t.Fatal(err)
+				}
+				tracks, _ := src.Tracks()
+				var mounts int
+				r := &nowplaying.Resolver{Mount: mountFS(os.DirFS(drive), &mounts), QueryPort: port}
+				if err := r.Warm(t.Context(), nowplaying.Media{Addr: loopback, Slot: nowplaying.SlotUSB}); err != nil {
+					t.Fatal(err)
+				}
+				got, err := r.Resolve(t.Context(), nowplaying.Key{Slot: nowplaying.SlotUSB, Source: 2, Track: tracks[0].ID}, loopback)
+				if err != nil || got.Via != "export" || got.Title != tracks[0].Title {
+					t.Fatalf("track %+v %v", got, err)
 				}
 			}},
 			{name: "swapped-media", test: func(t *testing.T) {

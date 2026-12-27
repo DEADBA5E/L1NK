@@ -14,7 +14,8 @@ CDJs can load tracks from a computer on the same network, but normally only from
 go install github.com/DEADBA5E/L1NK/cmd/l1nk@latest
 
 l1nk serve ~/Music                               # a music folder with a .cdb library in it
-l1nk serve /Volumes/USB                          # a rekordbox USB or SD export
+l1nk serve ~/Music/House                         # only part of it
+l1nk serve /Volumes/USB                          # a USB or SD drive for players
 l1nk serve ~/Library/Pioneer/rekordbox           # the rekordbox collection
 l1nk serve -mode rekordbox -watch :8791 ~/Music  # to an OMNIS-DUO, with a now-playing feed
 l1nk watch -upstream auto                        # what each deck is playing, from every feed
@@ -29,6 +30,15 @@ Make a `.cdb` library with [deadbea7](https://github.com/DEADBA5E/BEA7): `deadbe
 
 A playlist you reorder shows its new order when a player next opens it. New tracks and playlists show after a restart. `l1nk serve -h` lists every source and flag.
 
+A track shows the tempo and key of its analysis, or those in its tags where it has none. [deadsync](https://github.com/DEADBA5E/SYNC) puts the same library on a USB drive.
+
+Players differ in how L1NK joins them. These are tested on the players' own firmware:
+
+| Player | `-mode` | Device numbers |
+| --- | --- | --- |
+| CDJ-3000, firmware 3.22 and 3.30 | `cdj` | 17, 18 and 41 to 44 |
+| OMNIS-DUO, firmware 1.23 and 2.00 | `rekordbox` | 41 to 44 |
+
 ## Development
 
 ```sh
@@ -36,6 +46,12 @@ go install tool     # god: checks, tests and reviews
 god hooks install
 god vet
 god test
+```
+
+`god test -short` is fast and needs nothing else. The tests in `internal/emu` are slow: they browse L1NK on the players' own firmware. They need a Mac and a checkout of [cdj-nxs2-qemu](https://github.com/DEADBA5E/cdj-nxs2-qemu) with the `cdj3000v322`, `cdj3000v330`, `omnisduo` and `omnisduov123` firmware installed there or in `CDJ_ROOT`, and skip without it:
+
+```sh
+CDJ_EMULATOR=~/src/cdj-nxs2-qemu go test ./internal/emu -timeout 30m
 ```
 
 ## License
