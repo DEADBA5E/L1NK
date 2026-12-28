@@ -1,0 +1,30 @@
+{
+  "base": "11e2349f16a4b56a8f21c5f40309da1ea5db31ca",
+  "commit": "1696b1de57d4f8b52e5b9775c6b28a5f079a1675",
+  "cost_usd": 0.5094631000000001,
+  "findings": [
+    {
+      "file": "feed/http.go",
+      "line": 67,
+      "message": "Only request headers are stripped; a Set-Cookie from the site passes through and is stored for localhost. Browsers share cookies across ports, so the site can overwrite or add cookies for other local apps, the same apps this change aims to protect. Delete Set-Cookie in ModifyResponse and cover it in testWeb.",
+      "severity": "advice"
+    },
+    {
+      "file": "e2edee1",
+      "line": 0,
+      "message": "\"Cookies and passwords for other apps on localhost are not sent to the site\" promises more than the proxy does. The site's scripts run on the localhost origin, so they can read any non-HttpOnly localhost cookie through document.cookie and send it on. Say that the proxy does not forward them, rather than implying the site cannot get them.",
+      "severity": "advice"
+    },
+    {
+      "file": "feed/http.go",
+      "line": 55,
+      "message": "The catch-all \"/\" forwards every method and any path outside /api/ and /art/ to the site, while the CLI help documents only GET /play. Request bodies posted to the feed port by mistake, or by any LAN client when it listens on :8791, go to a third party instead of getting a 404 or 405. Registering \"GET /\" would keep page assets working and reject the rest.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Adds a reverse proxy to https://deadv1z.com behind the feed server so /play serves V1Z visuals from the same origin as the deck API, stripping Cookie and Authorization on the way out. It looks safe to ship; the remaining gaps are in how far the local origin is isolated from the site.",
+  "tree": "21137ca5219131094227a0c7295f673c698bfb54",
+  "version": 1
+}
