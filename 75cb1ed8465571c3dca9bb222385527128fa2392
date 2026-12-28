@@ -1,0 +1,24 @@
+{
+  "base": "a4fbf1fbd2f389fbb7108dceab5be88496352889",
+  "commit": "88c64c4510681a1e49c387d435162fbbea1cfe50",
+  "cost_usd": 1.17487,
+  "findings": [
+    {
+      "file": "feed/store.go",
+      "line": 452,
+      "message": "Failed lookups and missing addresses (line 434) call retried(k), so they spend the same analysisRetries budget as partial analyses. If a track's source is unreachable for about a minute (four failures) and the first successful lookup is partial, wanted() is already false, so its cues and waveform are never retried while it stays loaded. Count only partial results, or reset the count when a lookup first succeeds.",
+      "severity": "advice"
+    },
+    {
+      "file": "feed/resolve.go",
+      "line": 441,
+      "message": "dbAnalysis runs before Resolve returns, so title, artist and cover are held back until the analysis finishes. On players that never answer the NXS2 cue request, as the comment on dbAnalysis describes, each first lookup over dbserver now shows its metadata up to 2 seconds later than before. Publish the metadata first and fill in the analysis afterwards.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Adds cue points, beat grids, deck positions and overview waveforms to the feed, and an \"l1nk play\" command that rehearses a library without players. The change looks sound from reading; tests were not run. Two issues in the analysis lookup are worth fixing.",
+  "tree": "75cb1ed8465571c3dca9bb222385527128fa2392",
+  "version": 1
+}
