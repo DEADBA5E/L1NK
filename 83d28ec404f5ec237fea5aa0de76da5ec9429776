@@ -1,0 +1,42 @@
+{
+  "base": "f40830ba3a9989ef7b407d6cc3607dab2912f551",
+  "commit": "55fa791513d03fadc50fcc0bb965f2b325c9525d",
+  "cost_usd": 0.2455726,
+  "findings": [
+    {
+      "file": "firmware_test.go",
+      "line": 125,
+      "message": "`len(discovery.Devices()) != 1` counts every keepalive sender on the network, not just the emulator under test, because the loop skips other MACs but Read has already recorded them. With another player, a mixer, rekordbox or a second emulator slot on the segment, the test fails even though discovery works. Check that the entry for the target MAC is unchanged instead.",
+      "severity": "advice"
+    },
+    {
+      "file": "l1nk.go",
+      "line": 40,
+      "message": "The filter accepts any 54-byte type-6 keepalive. If mixers and rekordbox also announce this way, as I believe they do, Devices() will list them as players with numbers outside 1–6. This doesn't match the commit's \"list the players it has seen\". Either filter on the device-type byte or expose the device type in Device.",
+      "severity": "advice"
+    },
+    {
+      "file": "l1nk.go",
+      "line": 53,
+      "message": "Entries are never removed, so a player that is switched off or unplugged stays in Devices() forever. A replaced unit that reuses the same player number also shows up next to the old one. If the list is meant to show the players that are present now, record a last-seen time and drop stale entries.",
+      "severity": "advice"
+    },
+    {
+      "file": "l1nk.go",
+      "line": 30,
+      "message": "Devices() returns entries in random map order, so the same set of players comes back in a different order on each call. Sorting by Number, for example with slices.SortFunc, would give callers a stable list.",
+      "severity": "advice"
+    },
+    {
+      "file": "firmware_test.go",
+      "line": 43,
+      "message": "The skip only checks L1NK_EMULATOR. If L1NK_SLOT_DIR is unset, the test fails with an unclear 'slot 3 firmware \"\"' error about a relative path instead of skipping. L1NK_DISCOVERY_ADDRESS (line 57) changes how the socket binds but isn't mentioned in the skip message or the commit message, so no one will know it exists.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds a Discovery type that reads 54-byte Pro DJ Link keepalives from a UDP socket and keeps a table of devices keyed by MAC. It also adds a loopback unit test and an opt-in emulator test. The parser is sound, but the emulator test's device count assumption is fragile, and the table never expires entries and doesn't separate players from other Pro DJ Link devices.",
+  "tree": "83d28ec404f5ec237fea5aa0de76da5ec9429776",
+  "version": 1
+}

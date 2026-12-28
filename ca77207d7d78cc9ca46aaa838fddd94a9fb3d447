@@ -1,0 +1,18 @@
+{
+  "base": "130d6ecc73734d7c5b06d72fa445d04edd9a5dfa",
+  "commit": "8e7de060889757d9e5d9e0f63aa3dd2a4a85790e",
+  "cost_usd": 0.4654479,
+  "findings": [
+    {
+      "file": "8e7de06",
+      "line": 0,
+      "message": "The message only describes the month list, but the commit also makes every genre, artist, album, label, original artist and remixer drill-down return no rows when its first ID is 0 or ALL (`within`), and makes DATE ADDED tracks ignore the day when every month is asked for (`addedOn`). Someone tracing a newly empty menu would not find it in the release notes, so mention both changes.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Months under DATE ADDED now start with ALL and run oldest to newest, the day is ignored when every month is asked for, and drill-down menus return nothing when their first ID is 0 or ALL. The change looks safe from reading the code and tests, which I did not run; the contract change only adds test names.",
+  "tree": "ca77207d7d78cc9ca46aaa838fddd94a9fb3d447",
+  "version": 1
+}

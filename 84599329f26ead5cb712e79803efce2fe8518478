@@ -1,0 +1,24 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "7f3fd457494e4693ac7d6e90ed8dfebb316664d2",
+  "cost_usd": 0.8161449999999999,
+  "findings": [
+    {
+      "file": "nowplaying/http.go",
+      "line": 115,
+      "message": "A missing art hash is fetched from every upstream, and nothing marks the request as already forwarded. When two watchers follow each other (for example both run `-upstream auto`), one 404 for an evicted or unknown hash bounces A→B→A→… on new connections until the 5 s client timeout. This piles up goroutines and sockets from a single browser request. Mark forwarded requests (a header or query flag) and don't fetch upstream for them.",
+      "severity": "blocking"
+    },
+    {
+      "file": "nowplaying/store.go",
+      "line": 284,
+      "message": "The echo check only drops decks whose Origin is this store's own name, so a cycle of three or more watchers (likely with `-upstream auto`) passes A's decks around B↔C. When A unloads a deck or goes away, B still holds it in upstream[C] and C still holds it in upstream[B]. Each 5 s snapshot refreshes `seen`, so the deck never expires and stays in the feed forever. Merge only decks whose Origin is the upstream itself, or carry a hop path/TTL.",
+      "severity": "blocking"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds a passive link Monitor, extended status parsing, and a nowplaying feed (store, resolver, SSE, mDNS, followers) for `l1nk watch` and `l1nk -watch`; the final commit's prompt-stop fix is sound. Watchers that follow each other can loop, though: art fetches bounce between them and merged decks never expire.",
+  "tree": "84599329f26ead5cb712e79803efce2fe8518478",
+  "version": 1
+}

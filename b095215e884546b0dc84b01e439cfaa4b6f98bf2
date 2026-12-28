@@ -1,0 +1,36 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "45e011fc4dac32b159d45bd621f3cae322234fcb",
+  "cost_usd": 0.8944340000000001,
+  "findings": [
+    {
+      "file": "nowplaying/mdns.go",
+      "line": 35,
+      "message": "Watchers advertise with their display name (hostname by default) as the mDNS instance name, and nothing makes that name unique. grandcat/zeroconf doesn't probe for conflicts and its browser reports each instance name only once per Browse round. So two OMNIS-DUOs with the same hostname produce one entry (their SRV/A records merge or overwrite each other), and only one of them is followed per round, possibly a different one each minute. Make the instance name unique (for example name plus port or MAC) and keep the display name in TXT.",
+      "severity": "blocking"
+    },
+    {
+      "file": "45e011f",
+      "line": 0,
+      "message": "The message says two units with the same hostname are both followed and that one given with -upstream host:port is followed once. The first claim fails because of the instance-name collision above. The second holds only when the flag value is exactly the IPv4 ip:port that mDNS reports; a hostname, a .local name, or an http:// form is followed twice. Neither claim is tested.",
+      "severity": "advice"
+    },
+    {
+      "file": "nowplaying/watch.go",
+      "line": 131,
+      "message": "Watchers are now keyed by the address string, so a peer reachable on several IPv4 addresses (Wi-Fi plus Ethernet) can be reported at a different address in a later round and followed twice. Nothing tests the browse loop itself: the self-skip, re-following after a give-up, or a new address. TestMDNS only calls follow() directly.",
+      "severity": "advice"
+    },
+    {
+      "file": "nowplaying/http.go",
+      "line": 232,
+      "message": "alive() runs before the read error is checked, so EOF and read errors also refresh f.heard. An upstream that accepts the connection and then closes it right away keeps refreshing heard and is never given up, and a silent upstream's give-up window starts when the failure is noticed rather than at its last real event.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The range adds passive link monitoring, the nowplaying store/resolver/HTTP feed, and mDNS discovery; the last commit follows mDNS watchers by address and gives up on silent ones. Mostly sound, but the last commit's main claim, that two same-hostname units are both followed, fails: mDNS still identifies a watcher by its advertised name, so same-named units collide.",
+  "tree": "b095215e884546b0dc84b01e439cfaa4b6f98bf2",
+  "version": 1
+}

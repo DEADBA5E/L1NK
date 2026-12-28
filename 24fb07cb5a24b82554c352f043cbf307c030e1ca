@@ -1,0 +1,36 @@
+{
+  "base": "6932b4dc14986aeb87e8e97fd5d43c6fee1c4ab5",
+  "commit": "2f75c47b6f5faee5b457afbef0aa7e3aa597b191",
+  "cost_usd": 1.0018106,
+  "findings": [
+    {
+      "file": "announce.go",
+      "line": 296,
+      "message": "Any failed WriteToUDP, whether a status broadcast, a greeting or a reply, makes Announcer.Serve return, and l1nk.Serve then exits. A brief cable unplug ('network is down') or a query whose spoofed source never answers ARP (macOS returns EHOSTDOWN) stops the server. That contradicts the commit's claim that one packet from any host can no longer stop it. Log and skip per-packet send errors, and stop only on net.ErrClosed, as nfs.serve already does.",
+      "severity": "blocking"
+    },
+    {
+      "file": "dbserver/server.go",
+      "line": 93,
+      "message": "The ctx.Err() check before wg.Go narrows the shutdown race but does not close it. An Accept can return just before cancel(), and wg.Go then runs concurrently with the deferred wg.Wait at a zero count, so a handler can outlive Serve while serve.go closes masterdb. Run both accept loops under wg as well, so every Add happens while the count is above zero.",
+      "severity": "advice"
+    },
+    {
+      "file": "dbserver/server.go",
+      "line": 88,
+      "message": "Connections have no read deadline, and any Accept error (such as EMFILE) ends Serve and with it l1nk. A host that opens and holds enough idle connections on 12523 or the database port can still stop the server. Set deadlines on port-query connections, and retry temporary Accept errors instead of returning them.",
+      "severity": "advice"
+    },
+    {
+      "file": "dbserver/server.go",
+      "line": 170,
+      "message": "No test covers the changed error path. The test handler never returns an error, so nothing checks that the server forwards the handler's reply messages when it errors, or that it falls back to an empty menu when the reply is empty. A regression back to the empty menu would go unnoticed.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The commit hardens dbserver against bad port queries and string lengths, passes empty analysis replies through on errors, and replies to the sender's address. The parsing fixes are sound, but one failed UDP send still stops all of l1nk, and the shutdown race and other ways for any host to stop the server remain.",
+  "tree": "24fb07cb5a24b82554c352f043cbf307c030e1ca",
+  "version": 1
+}

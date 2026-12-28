@@ -1,0 +1,24 @@
+{
+  "base": "6932b4dc14986aeb87e8e97fd5d43c6fee1c4ab5",
+  "commit": "cf8dde0fc7bc561028803f72106f05bdef03076b",
+  "cost_usd": 0.8868593000000001,
+  "findings": [
+    {
+      "file": "announce.go",
+      "line": 202,
+      "message": "`failing` is one flag shared by every destination. If sends to one player keep failing (for example EHOSTDOWN after ARP gives up) while the status broadcast every 100 ms succeeds, the flag flips on every retry. That logs \"sends failing\" and \"sends working again\" on each of that player's keepalives, which is the per-packet log spam this commit sets out to stop. Track failures per destination, or at least keep broadcast and unicast failures separate.",
+      "severity": "advice"
+    },
+    {
+      "file": "announce.go",
+      "line": 215,
+      "message": "Nothing tests the new behavior, and contract/ has no case for it: no test retries a greeting after a failed send, and none checks that a run of failures is reported only once. A table test of greet/send through export_test.go could cover both, for example by sending to a broadcast address on a socket without SO_BROADCAST so the write fails. Without one, a regression back to \"never greeted again\" would go unnoticed.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The commit marks a player as greeted only after both greeting packets are sent, so a failed greeting is tried again on the player's next keepalive. Send failures are now logged when they start and when sends recover, instead of once per dropped packet. It is safe overall, but one flag is shared by every destination, and nothing tests the new behavior.",
+  "tree": "2cdbe727c273a47b6e3a1588d93e52d99cbdb5c8",
+  "version": 1
+}

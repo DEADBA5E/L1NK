@@ -1,0 +1,18 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "e29e0393a37b2056a83e09bf7a0fda7507d1c17a",
+  "cost_usd": 1.2249622,
+  "findings": [
+    {
+      "file": "serve.go",
+      "line": 250,
+      "message": "The headline fix, Serve registering L1NK's own address with cfg.Observer, has no test. Nothing checks that an Observer passed to Serve receives a Device for L1NK's own address and number, so a regression would bring back the silent no-title, no-cover case without failing CI.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change lets L1NK's watcher name tracks that decks load from L1NK itself. It does this by registering L1NK's own address with the watcher, logging lookups skipped for lack of an address, retrying a player seen at a new address, and reporting flag-based on-air as \"flag\". The logic is sound and I found no correctness problems.",
+  "tree": "38675f84d6cb0255953475e8e51d8cafa151f835",
+  "version": 1
+}

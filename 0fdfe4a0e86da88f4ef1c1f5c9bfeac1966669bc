@@ -1,0 +1,11 @@
+{
+  "base": "624a441faf16103774d5875ae6e69bc7be298744",
+  "commit": "a5fae3a9c9e84769b087b710e3d842d79da2ed3b",
+  "cost_usd": 0.4415141,
+  "findings": [],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Rewrites the README with a motivation, a how-it-works walkthrough, development steps and an SVG diagram, with no code or contract changes. The claims I checked against the CLI contract and serving code hold up, so it is safe to merge.",
+  "tree": "0fdfe4a0e86da88f4ef1c1f5c9bfeac1966669bc",
+  "version": 1
+}

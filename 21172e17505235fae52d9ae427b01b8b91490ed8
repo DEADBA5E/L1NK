@@ -1,0 +1,30 @@
+{
+  "base": "8a4bfab95f21a05e3161f4846f374fc6038a92b4",
+  "commit": "fe551e4c09293c7bfa574ce76ca93b88974e8537",
+  "cost_usd": 0.7239083999999999,
+  "findings": [
+    {
+      "file": "control.go",
+      "line": 258,
+      "message": "dialBack skips a host while `dialing[host]` is set, and that flag stays set until dial returns. dial only returns once its read loop ends, so while L1NK's link back to the player is open, a new link from a rebooted OMNIS-DUO gets no dial-back. When keepalive later drops the stale connection, nothing dials again, so L1NK keeps sealing with the old tx key: the exact bug 151373f says it fixes. Fix: track and close the in-flight connection, or start a new dial whenever a peer links.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control_test.go",
+      "line": 76,
+      "message": "The fake Duo closes each dial-back connection as soon as the handshake ends, so `dialing` is always clear before the next `link()`. RekeysAfterReboot therefore passes without covering the real case, where L1NK's earlier link back to the player stays open. Keep the first dial-back connection open in the test to cover it.",
+      "severity": "advice"
+    },
+    {
+      "file": "announce.go",
+      "line": 293,
+      "message": "cdj mode now rejects -cabinet, so the CDJ Serve path never has a.link set. The sealed key-status loop here and the openMedia call in the CDJ media handler can no longer run. Remove them, or keep cdj+cabinet supported, so the CDJ path doesn't carry encrypted code that nothing tests.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change replaces -rekordbox with a -mode flag that is checked at startup, moves the encrypted-link session keys from globals onto a per-server controlLink, and makes L1NK open a new link back to a player each time that player links to it. The mode handling is sound, but re-keying after a reboot probably fails when L1NK's old link back to the player is still open, and the test can't catch that.",
+  "tree": "21172e17505235fae52d9ae427b01b8b91490ed8",
+  "version": 1
+}

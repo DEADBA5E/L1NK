@@ -1,0 +1,24 @@
+{
+  "base": "6932b4dc14986aeb87e8e97fd5d43c6fee1c4ab5",
+  "commit": "5b18198243a190c275d308bd78b654ff9f387ca6",
+  "cost_usd": 1.3536617,
+  "findings": [
+    {
+      "file": "cmd/dbprobe/main.go",
+      "line": 46,
+      "message": "dbprobe now removes the decrypted library on a normal exit, but not on Ctrl-C. It has no signal handling, so interrupting a long -db probe skips stop() and leaves the user's full decrypted master.db in the temp directory. Using signal.NotifyContext as cmd/l1nk does, and passing that context to oracle.Serve, would cover this case too.",
+      "severity": "advice"
+    },
+    {
+      "file": "masterdb/cipher.go",
+      "line": 109,
+      "message": "applyWAL applies WAL frames without checking SQLite's frame checksums, so it only looks at salts and commit markers. If rekordbox is writing while l1nk opens the library, a half-written commit frame can be applied. Its HMAC then fails, and Open reports ErrKey (\"wrong key\"), which stops l1nk from starting with a misleading error. Checking the cumulative checksums, or stopping at the first frame that fails, would avoid this.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The final commit stops l1nk from failing to start when the library has streaming tracks (only absolute paths go to NFS), gives repeated playlist and history entries their own positions, only excuses reordered ties when the rest of the reply matches, and makes dbprobe clean up after itself. I found no blocking bugs; the change looks safe, with two small robustness points.",
+  "tree": "e66d5a333ff96894fbedd7b2d3743cca97bafb56",
+  "version": 1
+}

@@ -1,0 +1,60 @@
+{
+  "base": "0a94ae0a631f8ed5ba63adad714d7c2bd3263b74",
+  "commit": "c79fe1e326712de8bf5be99fd0144caf44784120",
+  "cost_usd": 0.8925835000000001,
+  "findings": [
+    {
+      "file": "control.go",
+      "line": 246,
+      "message": "dialOnce sets dialed[host] and only dialControl's TCP-dial failure clears it. A failed prefix or handshake, or a link that closes later, leaves the host marked dialed forever, so L1NK never dials again. keys.get then keeps returning the old tx key, and status, NFS and dbserver replies are sealed with a key the rebooted Duo can't open. This contradicts the claim that certification holds across player reboots. Clear dialed[host] whenever dialControl returns, or redial on each inbound control connection.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control.go",
+      "line": 322,
+      "message": "handleControl uses serverConfig, which has RequestClientCert and no VerifyPeerCertificate, so any host can complete the 50006 handshake without a cabinet certificate and get a key into rxKeys. cabinet.ServerConfig, which verifies the chain, is used only by tests. Build on cab.ServerConfig(), as clientConfig already does with ClientConfig, or remove the unused method.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 296,
+      "message": "Session keys (txkey/rxkey), decrypted media packets, NFS requests and control payloads go to trace. main prints every trace event without a \"db \" prefix even without -v, so link secrets and full hex dumps reach stderr on every run. Put these behind -v and don't log key material.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 214,
+      "message": "The undocumented L1NK_KEYLOG env var appends TLS secrets to a world-readable (0644) file and never closes it. If it's needed beyond probing, make it a flag that writes the file 0600.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 155,
+      "message": "keys, rxKeys and dialed are package globals, so they outlive one Serve call and are shared across Serve calls and tests in the same process. Keep them on a per-Serve value passed to the announcer, NFS and dbserver ciphers.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 288,
+      "message": "The dial and accept read loops block in tc.Read and don't watch ctx, so these connections and goroutines stay open after Serve returns. Close the conn on ctx.Done (for example with context.AfterFunc).",
+      "severity": "advice"
+    },
+    {
+      "file": "serve.go",
+      "line": 193,
+      "message": "cabinet.Load, the link50002.key parse and the 50006 listen run after the announcer, dbserver and NFS goroutines have started, and an error returns without waiting for them. Load and listen before starting the workers, alongside the other listeners.",
+      "severity": "advice"
+    },
+    {
+      "file": "cabinet/cabinet_test.go",
+      "line": 57,
+      "message": "AcrossUnits builds two independent CAs and always skips, so it tests nothing but is listed in contract/tests.txt as a test. Drop it or make it assert that a peer from a different CA is rejected.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds the OMNIS-DUO encrypted Pro DJ Link: mutual TLS on 50006, session-key derivation, and GCM-sealed 50002 status, NFS and dbserver traffic, plus 64512-byte NFS reads. The protocol work is well tested against captured data, but the dial bookkeeping never redials after the first link, so a player reboot leaves L1NK sealing replies with a stale key.",
+  "tree": "8a122bca85d5d559da574026b825714432af9897",
+  "version": 1
+}

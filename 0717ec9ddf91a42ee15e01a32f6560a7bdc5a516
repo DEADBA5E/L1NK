@@ -1,0 +1,66 @@
+{
+  "base": "857b76a965b092f8c6ceafb8abae9655150b18e9",
+  "commit": "82dff7b650b7107f71daa5ab52d3c77dbecfbac5",
+  "cost_usd": 0.3248119,
+  "findings": [
+    {
+      "file": "control.go",
+      "line": 183,
+      "message": "The control listener uses its own config with tls.RequestClientCert and no VerifyPeerCertificate, so cabinet.ServerConfig (which requires a client cert and checks it against the AlphaTheta CA) is never used. Any host on the link can complete the handshake and install a key in rxKeys for its address, and announce then uses that key to seal key-status packets and encrypt replies.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control.go",
+      "line": 206,
+      "message": "dialed[host] is cleared only when the TCP dial fails. A failed prefix or handshake, or a session that closes later (for example when the player reboots), leaves the host marked as dialed, so L1NK never redials it. The outbound key in `keys` then goes stale, which undercuts the claim that certification holds across player reboots.",
+      "severity": "blocking"
+    },
+    {
+      "file": "announce.go",
+      "line": 404,
+      "message": "When link50002.key is loaded, keyStore.get falls back to the static key for any host. Every media reply, even to a plain unencrypted CDJ that never linked on 50006, is then CTR-encrypted, so those players get unreadable replies. Use only per-peer derived keys here, or encrypt only for peers that sent encrypted traffic.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control.go",
+      "line": 173,
+      "message": "L1NK_KEYLOG writes TLS traffic secrets to a file created with mode 0644, so any local user can read them and decrypt captured sessions. Create the file with mode 0600.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 115,
+      "message": "keys, rxKeys and dialed are package-level globals, so key and dial state leaks across Serve calls and across tests in the same process. Hang them off a per-Serve struct, the way Announcer holds its own state.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 95,
+      "message": "keyStore.staticKey is never called, and cabinet.ServerConfig is unused because control.go builds its own server config. Remove the dead code, or have the control listener use cab.ServerConfig() with only KeyLogWriter added, as clientConfig does with the client side.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 330,
+      "message": "On context cancellation serveControl closes only the listener. Accepted and dialed TLS connections stay blocked in tc.Read, so their goroutines outlive Serve. Close the conn when ctx is done, or set read deadlines.",
+      "severity": "advice"
+    },
+    {
+      "file": "cabinet/cabinet_test.go",
+      "line": 58,
+      "message": "AcrossUnits always skips, because writeCabinet creates a fresh CA on every call, so the test never checks anything. Generate a shared CA once and issue both leaves from it, or delete the subtest.",
+      "severity": "advice"
+    },
+    {
+      "file": "announce.go",
+      "line": 0,
+      "message": "The new receive-side decrypt fallback, the key-status sealing loop and the reply encryption in Announcer.Serve have no tests. Nothing guards the plaintext path for unencrypted peers or the GCM-then-CTR open order.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds the OMNIS-DUO encrypted Pro DJ Link: mutual-TLS control on 50006, per-session status key derivation, and GCM/CTR sealing and opening of 50002 traffic. The crypto plumbing works, but the control server doesn't authenticate peers, a peer is never redialed after its first dial, and replies are encrypted for every peer once a static key is loaded.",
+  "tree": "0717ec9ddf91a42ee15e01a32f6560a7bdc5a516",
+  "version": 1
+}

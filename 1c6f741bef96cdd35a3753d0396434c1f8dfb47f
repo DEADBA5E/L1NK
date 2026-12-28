@@ -1,0 +1,11 @@
+{
+  "base": "298ee54e1bd3785f6745f0cef025cd992878df12",
+  "commit": "7d3673abd7365694b3540bb9335617119ba74fd4",
+  "cost_usd": 1.3709702000000001,
+  "findings": [],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-6",
+  "summary": "L1NK now picks a free device number (LINK, then WLAN), moves when another device clashes, says goodbye on exit, closes encrypted links when it moves, and keeps announcing after failed sends. I found no real problems by reading the code and tests, and the contract changes match the commit messages; I did not run the tests.",
+  "tree": "1c6f741bef96cdd35a3753d0396434c1f8dfb47f",
+  "version": 1
+}

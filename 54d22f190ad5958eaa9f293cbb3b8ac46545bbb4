@@ -1,0 +1,30 @@
+{
+  "base": "27e3b40c6e69c71c729085c8e10c70b088d627f0",
+  "commit": "a3a4b04a030010b3ca02806de6656dab4bc4f946",
+  "cost_usd": 0.6877950000000002,
+  "findings": [
+    {
+      "file": "catalog/sync.go",
+      "line": 215,
+      "message": "Each track's audio and anlz folder is named after the raw provider track ID. On macOS's default case-insensitive APFS, two IDs that differ only by case (for example base62 IDs) share one folder. One track's audio and analysis then overwrite the other's, which is the overwrite this commit says it prevents. Naming the folder after the catalog's numeric track ID (or a hash) avoids this.",
+      "severity": "advice"
+    },
+    {
+      "file": "catalog/catalog_test.go",
+      "line": 0,
+      "message": "The fake provider gives each track a different file name (id+\".flac\"), so no test covers the behavior this commit adds: two tracks fetched under the same file name keep separate audio. Make the fake always return the same name (e.g. \"track.flac\") and check that the two tracks' audio contents differ.",
+      "severity": "advice"
+    },
+    {
+      "file": "cmd/l1nk/main.go",
+      "line": 36,
+      "message": "os.UserConfigDir is now required before flags are parsed. That makes plain rekordbox serving (no -sync or -catalog) fail when the config dir can't be found. It also fails when the user passes an explicit -catalog path. Only fail when the default catalog or assets path is actually needed.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change adds provider plugins and an L1NK-owned catalog that syncs streaming playlists and serves them to CDJs. The tip commit fetches each track into its own folder. Overall it is sound; a few edge cases and test gaps remain.",
+  "tree": "54d22f190ad5958eaa9f293cbb3b8ac46545bbb4",
+  "version": 1
+}

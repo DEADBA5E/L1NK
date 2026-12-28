@@ -1,0 +1,18 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "a92b74deb15a73a447ef968b2ea75d9301ae4c82",
+  "cost_usd": 0.7871022999999999,
+  "findings": [
+    {
+      "file": "nowplaying/http.go",
+      "line": 244,
+      "message": "A Follower now keeps only decks whose Origin is the upstream's own name, so relaying through a watcher no longer works. In a chain like Duo → relay → Mac set with explicit -upstream, the Mac loses every Duo deck. It also loses a deck the relay sees itself whenever Store.merged prefers the relayed copy (better()). If relaying is meant to be dropped, say so in the commit message and the -upstream help. Otherwise, consider keeping relayed decks and breaking loops with a hop count or origin-seen timestamps instead.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change adds the nowplaying watcher: passive link monitor, deck store with on-air inference, export.pdb/dbserver track resolver, HTTP/SSE feed, mDNS discovery and watcher-to-watcher merging. The latest commit stops watchers that follow each other from looping. It looks safe overall, with one topology regression worth a decision.",
+  "tree": "173992293e83c9514f3652aaa9f02670663c6e8f",
+  "version": 1
+}

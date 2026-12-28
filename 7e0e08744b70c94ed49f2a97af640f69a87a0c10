@@ -1,0 +1,24 @@
+{
+  "base": "8a4bfab95f21a05e3161f4846f374fc6038a92b4",
+  "commit": "151373f49950e02c00970dec07dda6722a31b9d5",
+  "cost_usd": 0.5550452,
+  "findings": [
+    {
+      "file": "control.go",
+      "line": 261,
+      "message": "`dialing[host]` stays true for the whole life of L1NK's outbound connection, because `dial` blocks in `tc.Read` until the connection closes. When the OMNIS-DUO reboots, L1NK has not yet seen its old connection drop: it never writes on it, and keepalive needs at least 15s to notice. So the DUO's new link is skipped and the tx key stays stale, which is the bug this commit claims to fix. Clear the flag once the handshake has keyed, or close the previous dial when a new inbound link arrives.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control_test.go",
+      "line": 67,
+      "message": "The fake DUO closes each connection right after the handshake (`defer conn.Close()`), so L1NK's dial goroutine exits before the second link. RekeysAfterReboot therefore passes without covering the real case, where the first dial is still open. Keep the first server-side connection open (or close it only after the second link) so the test catches the dedup bug above.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change moves the session keys and dial-back state from package globals into a per-server controlLink, and tries to re-key by dialling back every time a peer links in. The refactor is sound, but the re-key does not work in the case the commit is meant to fix: a reboot while L1NK's earlier dial is still connected.",
+  "tree": "7e0e08744b70c94ed49f2a97af640f69a87a0c10",
+  "version": 1
+}

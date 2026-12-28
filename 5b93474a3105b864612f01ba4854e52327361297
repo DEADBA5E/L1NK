@@ -1,0 +1,18 @@
+{
+  "base": "8f68bca32a2316594480c66861952e92f77653f4",
+  "commit": "7d9700b52be1f0e9d1026fa63f14c8ca6d4a624f",
+  "cost_usd": 0.6500357,
+  "findings": [
+    {
+      "file": "library/library_test.go",
+      "line": 171,
+      "message": "The tests only cover an artist with no albums at all. An artist with both real albums and album-less tracks is untested, as is an artist whose tracks all have albums, so a regression that drops the real albums, misplaces the UNKNOWN row, or always adds it would pass.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Menu render headers now report the page's first row instead of always 0, and artists with tracks that have no album get an UNKNOWN album row that opens those tracks. The change looks safe; the contract change only adds two test names.",
+  "tree": "5b93474a3105b864612f01ba4854e52327361297",
+  "version": 1
+}

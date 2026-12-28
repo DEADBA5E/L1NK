@@ -1,0 +1,36 @@
+{
+  "base": "130d6ecc73734d7c5b06d72fa445d04edd9a5dfa",
+  "commit": "df436f2d93858c0a38ef8f51e125266d61df3a95",
+  "cost_usd": 1.3418698,
+  "findings": [
+    {
+      "file": "export/cue.go",
+      "line": 97,
+      "message": "The new color mapping for exports (memory cue Color from 0x1c, hot cue ColorTableIndex from the byte after the comment) has no test: TestExport/Cues compares only comment, kind and times, and the golden test covers only master.db. A wrong offset or off-by-one would show wrong cue colors from USB exports without failing anything; assert Color and ColorTableIndex there.",
+      "severity": "advice"
+    },
+    {
+      "file": "cdbsource/cdbsource.go",
+      "line": 282,
+      "message": "ColorID is now read as a 1-based memory color or as a hot cue palette index depending on the cue's kind, but the fixture inserts cues without color_id and the cues test checks no color. Add a colored memory cue and a colored hot cue so this split is verified for .cdb libraries.",
+      "severity": "advice"
+    },
+    {
+      "file": "library/smart.go",
+      "line": 86,
+      "message": "The new dateCreated condition is tested nowhere: the recorded collection has only stockDate conditions and leaves DateCreated unset, and rules_test.go has no date case. Neither its property name nor its comparison is checked against rekordbox, so add a recorded playlist or a unit case for it.",
+      "severity": "advice"
+    },
+    {
+      "file": "df436f2",
+      "line": 0,
+      "message": "The message does not mention that tracks with no hot cue auto-load setting in rekordbox are no longer reported to players as auto-load; before, every track was. This may change what a player does when loading a track, so the release notes should say so.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-6 claude-haiku-5-5",
+  "summary": "Aligns menus, cues, hot cue banks, search, metadata and smart playlists with rekordbox, backed by a recorded golden comparison. I found no blocking bug by reading the code (tests were not run); the gaps are untested paths that the golden collection does not reach, and one behavior missing from the commit message.",
+  "tree": "0e30fe0615316c4fb9cfebf43eb2ceda1047ddbc",
+  "version": 1
+}

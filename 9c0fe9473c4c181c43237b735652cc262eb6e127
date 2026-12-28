@@ -1,0 +1,24 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "3215a84cf0c10f9c5a93330be87ff7797badcf42",
+  "cost_usd": 0.891648,
+  "findings": [
+    {
+      "file": "nfs/client.go",
+      "line": 340,
+      "message": "The first 64 KB read is now tried only once, and a timeout lowers readSize to 8 KB for the life of the client. A 64 KB UDP reply is split into many IP fragments, so losing one fragment on the first read (likely on Wi-Fi) permanently drops an OMNIS-DUO or rekordbox mount to 8 KB reads. That makes later export.pdb loads several times slower. Consider allowing two tries, or probing again later before the downgrade becomes permanent.",
+      "severity": "advice"
+    },
+    {
+      "file": "nowplaying/watch.go",
+      "line": 131,
+      "message": "With -upstream auto, peers are skipped when p.Name equals this watcher's own name, and Store.echo drops decks whose Origin is its own name. So two OMNIS-DUOs with the same hostname never follow each other. The commit messages say same-hostname units get their own instances and are both followed, which only holds for a third, differently named watcher. Use the instance or address to detect self, or say this in the -upstream help.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change adds the passive now-playing watcher and feed, plus a one-try probe before NFS reads drop from 64 KB to 8 KB, tested by counting dropped replies. It is broadly sound. Two advisory points: the probe can downgrade players that do answer large reads, and same-named watchers ignore each other.",
+  "tree": "9c0fe9473c4c181c43237b735652cc262eb6e127",
+  "version": 1
+}

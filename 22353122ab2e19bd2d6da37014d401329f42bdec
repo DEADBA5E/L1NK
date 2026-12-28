@@ -1,0 +1,72 @@
+{
+  "base": "857b76a965b092f8c6ceafb8abae9655150b18e9",
+  "commit": "4c67c138a1a778ccb00aaeff434e38b0709f5d68",
+  "cost_usd": 0.6846043999999999,
+  "findings": [
+    {
+      "file": "control.go",
+      "line": 149,
+      "message": "serverConfig uses tls.RequestClientCert without verifyChain, so the 50006 listener accepts any client, with or without a certificate. Any host on the LAN can connect and install a key into rxKeys for its own IP, which then controls how L1NK decrypts and encrypts that host's media traffic. cabinet.ServerConfig does check the chain, but only the test uses it.",
+      "severity": "blocking"
+    },
+    {
+      "file": "serve.go",
+      "line": 163,
+      "message": "cabinet.Load and the control listen run after the announcer, dbserver and NFS goroutines have started. If either fails, Serve returns at once: the deferred db.Close and cancel run while those workers are still using the database and sockets, and nothing waits for them to stop. Load the cabinet and open the listener before starting any goroutine, and close the other listeners on failure as the earlier error paths do.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control.go",
+      "line": 164,
+      "message": "dialOnce clears dialed[host] only when the TCP dial fails. If the handshake fails or an established link closes (for example, the unit reboots), the host stays marked as dialed and L1NK never dials it again for the rest of the process. Delete the entry whenever dialControl returns.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control.go",
+      "line": 211,
+      "message": "keys gets the derived outbound key on every dial but is never read. All encryption and decryption use rxKeys, so the dial-side key derivation does nothing. Either use that key or remove the store.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 227,
+      "message": "Both handlers trace the full AES key and nonce. L1NK_KEYLOG also appends TLS secrets to a file created with mode 0644 and never closed. Anyone who can read the trace or that file can decrypt the link, so leave out key material by default and create the keylog with mode 0600.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 75,
+      "message": "keys, rxKeys, dialed and keyLog are package-level globals, so their state is shared across Serve calls, survives a restart within the same process, and cannot be isolated in tests. Keys from closed connections are also never removed. Hang them off a control server struct that Serve owns.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 0,
+      "message": "control.go has no tests. The prefix exchange, the server-random capture in helloConn, trafficSecret parsing, keyStore decrypt fallback and peer encryption in announce.go are all untested, even though a loopback round trip like the one in cabinet_test would exercise them.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 250,
+      "message": "Accepted connections have no read deadline and are not closed when ctx is cancelled. A peer that never sends the prefix, or an idle linked peer, keeps its goroutine and socket alive after Serve returns.",
+      "severity": "advice"
+    },
+    {
+      "file": "cabinet/cabinet_test.go",
+      "line": 57,
+      "message": "AcrossUnits always skips because each writeCabinet call creates its own CA, so the subtest checks nothing. Remove it, or give both cabinets one shared CA.",
+      "severity": "advice"
+    },
+    {
+      "file": "4c67c13",
+      "line": 0,
+      "message": "The message says control answers on 50006 'with the cabinet certificates', but the listener does not verify them. Its per-package bullets narrate the code rather than describe what changes for users, and it admits the unit still cannot browse the library, so the change is not yet a working end-to-end slice. The unrelated golang.org/x/sys bump and the /duoprobe ignore entry are not explained.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The commit adds a TLS control link on port 50006 and AES-CTR encryption of the 50002 status traffic, so L1NK can pair with OMNIS-DUO units that use encrypted Pro DJ Link. It is not safe to merge yet: the control server accepts any client without checking its certificate, a bad -cabinet path leaves the servers it already started running, and peers that reboot are never dialled again.",
+  "tree": "22353122ab2e19bd2d6da37014d401329f42bdec",
+  "version": 1
+}

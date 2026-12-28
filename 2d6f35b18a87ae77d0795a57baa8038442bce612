@@ -1,0 +1,18 @@
+{
+  "base": "e81de3cd7e15116a3eecb7f05efe515d3ea33191",
+  "commit": "b24c99ef1fbe8970ba88bc057fdf418cafe97060",
+  "cost_usd": 1.1300078999999998,
+  "findings": [
+    {
+      "file": "b24c99e",
+      "line": 0,
+      "message": "The message announces CDJ_EMULATOR replacing -emu, but not that L1NK_EMULATOR was renamed to L1NK_CDJ3K_EMU for TestEmulatorLink and TestFirmwareDiscovery. Anyone who still sets the old variable will have those tests skip instead of run, so the rename should be mentioned.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-6 claude-haiku-5-5",
+  "summary": "Serves a folder or file within a .cdb library, reads drives that have only a OneLibrary database, and moves export, cue and file-location parsing to CDB v0.6.0. I found no bugs in this repository's code and it looks safe; I could not read the CDB module source, so its scoping and parsing rules were checked only through the tests here.",
+  "tree": "2d6f35b18a87ae77d0795a57baa8038442bce612",
+  "version": 1
+}

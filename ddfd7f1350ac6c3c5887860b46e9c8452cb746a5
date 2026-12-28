@@ -1,0 +1,24 @@
+{
+  "base": "298ee54e1bd3785f6745f0cef025cd992878df12",
+  "commit": "836c959392be3e5d38b4917ccfefe9ce61a6a017",
+  "cost_usd": 1.1835653000000002,
+  "findings": [
+    {
+      "file": "serve.go",
+      "line": 250,
+      "message": "If the control port can't be opened (line 304), serve returns without waiting for its workers, so this deferred fs.Close runs while the fs.Serve goroutine is reading or closing the same unsynchronized s.sockets. That is a data race, and if Close wins, fs.Serve sees nil sockets and calls Listen again. Open the control listener before starting the workers, or cancel and wait for them before returning.",
+      "severity": "advice"
+    },
+    {
+      "file": "announce.go",
+      "line": 292,
+      "message": "No test covers the wiring of the new behavior. TestDeviceNumber/Goodbye only checks that the picker understands a goodbye packet, and Clash only checks numberClash.move. Nothing checks that Announcer.Serve or serveRekordbox sends goodbye when its parent context is canceled but not on a clash, or that errNumberTaken makes Serve restart, so either could break unnoticed.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Each L1NK now picks a free device number, moves if another device later clashes with it, and says goodbye when it stops. I read the code but did not run it, and found no blocking problems, only a race on an error path and a gap in the tests.",
+  "tree": "ddfd7f1350ac6c3c5887860b46e9c8452cb746a5",
+  "version": 1
+}

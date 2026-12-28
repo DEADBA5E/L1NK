@@ -1,0 +1,78 @@
+{
+  "base": "857b76a965b092f8c6ceafb8abae9655150b18e9",
+  "commit": "a9a29b6eecc731915e5096caa21498c542fd0bb1",
+  "cost_usd": 0.6925048,
+  "findings": [
+    {
+      "file": "announce.go",
+      "line": 395,
+      "message": "When link50002.key is present, every media reply is GCM-sealed, whoever asked and whether or not their request was encrypted. Plain CDJ-3000s on the same network then get ciphertext for media, link and name queries and can no longer mount the library. Seal only for peers that sent encrypted packets or that completed the control handshake.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control.go",
+      "line": 170,
+      "message": "handleControl uses serverConfig, which sets RequestClientCert with no VerifyPeerCertificate, so any host on the LAN can finish the 'mutual' TLS handshake without a cabinet certificate. That host gets an rxKeys entry, which makes it a peer that receives the sealed key-status packets. cabinet.ServerConfig already verifies the chain but is only used in tests. Use it here.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control.go",
+      "line": 201,
+      "message": "dialed[host] is cleared only when the TCP dial fails. A failed prefix read or handshake, or a closed session (for example after a player reboot), leaves it set, so dialOnce never dials that player again and the encrypted link stays down until L1NK restarts. Clear the entry whenever dialControl returns.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control.go",
+      "line": 66,
+      "message": "The commit message says the 50002 status is AES-256-GCM, not CTR, but decrypt still tries derived keys with CTR Crypt and accepts anything whose first 10 bytes match the magic. Session.Crypt and its test are now dead or misleading. Remove the CTR path, or use GCM Open for derived keys too, so the code matches the cipher the message describes.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 104,
+      "message": "keys is written (keys.set in dialControl, keys.addStatic in serve.go) but never read. The txkey derived when L1NK dials a player is therefore discarded. Also, keys, rxKeys and dialed are package globals, so their state carries over between Serve calls. Drop the unused store and move the rest onto a per-Serve struct.",
+      "severity": "advice"
+    },
+    {
+      "file": "session/session.go",
+      "line": 44,
+      "message": "Seal and Open, the GCM change at the heart of a9a29b6, have no tests. Neither do keyStatusPacket or keyStore.decrypt. Add a round-trip test and, ideally, a test against a sealed packet captured from the unit, as Derive and Crypt already have.",
+      "severity": "advice"
+    },
+    {
+      "file": "session/session.go",
+      "line": 49,
+      "message": "Seal encrypts every packet with the same key and nonce. Under AES-GCM, nonce reuse reveals the XOR of the plaintexts and allows the GHASH key to be recovered, which lets anyone forge status packets. If the firmware really uses a fixed nonce, add a `// !` note saying so. If it doesn't, derive a per-packet nonce.",
+      "severity": "advice"
+    },
+    {
+      "file": "serve.go",
+      "line": 164,
+      "message": "The cabinet and link50002.key are loaded only after the announcer, the database server and NFS have started, so a bad cabinet directory makes Serve return while those goroutines are still shutting down. Read errors other than 'file does not exist' on link50002.key are also silently ignored. Load and validate the cabinet before opening any ports.",
+      "severity": "advice"
+    },
+    {
+      "file": "cabinet/cabinet_test.go",
+      "line": 58,
+      "message": "AcrossUnits always skips: two independently generated CAs are never Equal, so the test checks nothing. Remove it, or build both leaf certificates from a single CA so it actually tests cross-unit authentication.",
+      "severity": "advice"
+    },
+    {
+      "file": ".gitignore",
+      "line": 3,
+      "message": "/duoprobe is a local probe binary that is not in this change, and the golang.org/x/sys bump is unrelated to the encrypted link. Both widen the change for no stated reason.",
+      "severity": "advice"
+    },
+    {
+      "file": "a9a29b6",
+      "line": 0,
+      "message": "Together these commits deliver a partial slice: the handshake works, but the player still cannot browse the library, and the CTR cipher added in 4c67c13 is replaced one commit later. Consider squashing them and holding the merge until the library browses end to end, or say plainly in the message that the feature is experimental.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "These two commits add an encrypted Pro DJ Link path for the OMNIS-DUO: mutual TLS on port 50006, session key derivation, and an AES-GCM/CTR status cipher on port 50002. It is not safe to merge as-is: once a static key is loaded, every media reply is encrypted, including those to plain CDJ-3000s; client certificates are never verified; and a player that drops its link is never dialed again.",
+  "tree": "6075aa24ccf22a0202a6998ce61654ace670111a",
+  "version": 1
+}

@@ -1,0 +1,24 @@
+{
+  "base": "8a4bfab95f21a05e3161f4846f374fc6038a92b4",
+  "commit": "331f4c5ad70734efe9361fd891a6885f225a6e88",
+  "cost_usd": 0.6025279000000001,
+  "findings": [
+    {
+      "file": "control.go",
+      "line": 261,
+      "message": "`dialing[host]` stays true for as long as `dial` sits in its read loop, which lasts the whole life of the connection. When the DUO links again while L1NK's old connection to it is still open (it hasn't hit a keepalive RST yet, or the DUO relinks without rebooting), dialBack returns without dialing. L1NK then keeps sealing with the stale tx key, the bug this commit claims to fix. Track the live dial per host and replace it, closing the old connection, on each new link instead of skipping.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control_test.go",
+      "line": 71,
+      "message": "The fake DUO closes its connection as soon as the handshake finishes, so L1NK's dial goroutine exits before the second link() and RekeysAfterReboot passes. A real DUO keeps the link open, so the test misses the case where the earlier dial-back is still connected. Keep the fake's connection open until the second link to cover it.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-5 claude-haiku-5-5",
+  "summary": "The change moves the control-link session keys from package globals onto a per-server controlLink, and dials back each time a peer links, so a rebooted OMNIS-DUO gets a fresh tx key. It also pins the 0x3007 reply in tests. The refactor is sound, but dialBack skips the re-key while L1NK's earlier dial-back connection is still open, which is the usual case.",
+  "tree": "2866e48cf00bd3bc86a954b103c4efeca220e406",
+  "version": 1
+}

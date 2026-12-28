@@ -1,0 +1,30 @@
+{
+  "base": "dacd3fee00b2f584feae30cb47ca7c2ce163a8b5",
+  "commit": "e8ac6be37ada39c32c74f4d621ddba85a2689789",
+  "cost_usd": 1.0009575000000002,
+  "findings": [
+    {
+      "file": "serve.go",
+      "line": 208,
+      "message": "The extra `announce` socket is never closed in two cases: in cdj mode, where only serveRekordbox closes it, and on the media, query, dbl and nfs error returns below. It stays bound to addr:50000 for the life of the process, so a retried Serve in the same process inherits a leaked socket that steals unicast datagrams. Close it on those paths, or open it only when the mode is rekordbox.",
+      "severity": "advice"
+    },
+    {
+      "file": "shared.go",
+      "line": 10,
+      "message": "Every listener now sets SO_REUSEADDR and SO_REUSEPORT, including TCP 12523 and the control port. A second L1NK started by mistake on the same address no longer fails with 'address in use'. Instead, Linux load-balances player connections and unicast datagrams between the two instances, and BSD/macOS hand them to the last one bound, which gives confusing behaviour that is hard to debug. Consider enabling reuse only when -addr or -discovery asks to share ports with a player's own stack.",
+      "severity": "advice"
+    },
+    {
+      "file": "serve.go",
+      "line": 300,
+      "message": "`openExport` (nfs:// URL parsing, default port 111, the trailing-slash slot name such as /B/) and the `-addr` filter in `InterfaceLink` have no tests, although both are new user-facing behaviour. A table test for `openExport` against the loopback nfs.Server used in nfs/client_test.go would cover the mount path the CDJ depends on.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds export.pdb serving (local or from a player's NFS slot via a new NFS client), -addr with address-reuse sockets, and rekordbox device numbers 0x29–0x2c for several L1NKs on one link. The parsing is bounds-checked and the feature is sound; the remaining issues are socket lifecycle and the side effects of reuse.",
+  "tree": "de84938bfdbfb7a6ee365eec6822603bc4f9f5ab",
+  "version": 1
+}

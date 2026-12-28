@@ -1,0 +1,30 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "867879afa8cd4a1ff54ad963ce44223583ff12ca",
+  "cost_usd": 0.7476373,
+  "findings": [
+    {
+      "file": "cmd/l1nk/main.go",
+      "line": 139,
+      "message": "With -watch, if l1nk.Serve returns an error (bind failure, bad interface, etc.), main blocks on \u003c-watched. Nothing cancels the watcher's context, since cancel is only deferred, so the process hangs instead of printing the error and exiting. Call cancel() after Serve returns and before waiting on watched.",
+      "severity": "blocking"
+    },
+    {
+      "file": "nowplaying/http.go",
+      "line": 170,
+      "message": "The Follower's default http.Client has no timeout or read deadline. If an upstream drops off silently (Wi-Fi roam, Duo power loss), the stream read blocks until TCP keepalive gives up, which can take minutes. Its decks expire after DeviceTimeout, but the follower won't reconnect when the upstream returns until then. Treat a missing 5 s heartbeat as a reason to reconnect, for example by resetting a deadline on each event.",
+      "severity": "advice"
+    },
+    {
+      "file": "nowplaying/resolve.go",
+      "line": 160,
+      "message": "When a loaded export lacks the requested track ID, stale is set and r.export(media, true) starts a full export.pdb reload, which takes about 13 s for large media. This happens on every such lookup, so a track the export never contains causes repeated full NFS reads. Consider rate-limiting reloads the way failed loads are limited by RetryAfter.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds a passive link Monitor, extended status/beat parsing, and a nowplaying package (Store, Resolver with export.pdb/dbserver lookup and swapped-media detection, HTTP/SSE feed, mDNS, followers), exposed as `l1nk watch` and `l1nk -watch`. Mostly sound. The one blocking problem: with -watch, l1nk hangs instead of exiting when Serve fails.",
+  "tree": "611e5627790ab6a515d0175b15bd0111c22fbf0d",
+  "version": 1
+}

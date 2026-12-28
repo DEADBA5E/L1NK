@@ -1,0 +1,24 @@
+{
+  "base": "f86c39f21543ce4f0f9d4c223119ef814457c5e8",
+  "commit": "a607b9968c0ba34e65fb2e563e88102b881a5c0c",
+  "cost_usd": 0.7253421999999998,
+  "findings": [
+    {
+      "file": "nowplaying/watch.go",
+      "line": 132,
+      "message": "With -upstream auto, a watcher skips any peer whose TXT name equals its own, and Store.echo drops decks whose Origin is its own name. Two OMNIS-DUOs with the same hostname therefore still never follow each other's decks. The new unique Instance (now parsed into Peer.Instance but not used) could tell self apart from same-named peers, or the commit message could say this case is unsupported.",
+      "severity": "advice"
+    },
+    {
+      "file": "nowplaying/http.go",
+      "line": 222,
+      "message": "No test pins the new rule that a follower gives up on an upstream that accepts and then drops connections without sending anything. The existing tests cover only a silent open stream (reconnects-when-silent) and an address that can't be reached (gone-peer-dropped), so a regression that counts a bare connect as a sign of life again would go unnoticed.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-5 claude-haiku-5-5",
+  "summary": "The commit gives each advertised watcher a unique mDNS instance name (its name plus a MAC suffix, plus the port when it isn't 8791) and stops counting closed connections as signs of life from an upstream. It is safe, but other watchers are still told apart by their plain name, so two same-named units following each other still treat each other as themselves.",
+  "tree": "73a43caf694d0481ea147eecdb74cf8210963fcf",
+  "version": 1
+}

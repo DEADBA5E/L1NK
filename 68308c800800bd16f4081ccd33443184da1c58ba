@@ -1,0 +1,60 @@
+{
+  "base": "857b76a965b092f8c6ceafb8abae9655150b18e9",
+  "commit": "bd06e8ea5d2b56a1fb513596a81e90596222a9bb",
+  "cost_usd": 0.3855134,
+  "findings": [
+    {
+      "file": "control.go",
+      "line": 54,
+      "message": "keyStore.get falls back to the static key for any host. Once link50002.key is loaded, announce.go:400 sees every reply target as keyed and CTR-encrypts media replies even to unencrypted CDJ-3000s. Those players then cannot read L1NK's replies, so the existing LINK-mode serving breaks whenever a cabinet key file exists.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control.go",
+      "line": 200,
+      "message": "dialOnce sets dialed[host]=true and clears it only when the TCP dial fails. Handshake failures, closed connections and a rebooted player leave it set, and the read loop has no deadline. After a player reboot L1NK never dials 50006 again, which contradicts the bd06e8e claim that certification holds across reboots.",
+      "severity": "blocking"
+    },
+    {
+      "file": "control.go",
+      "line": 250,
+      "message": "dialControl stores the derived key in the package-level `keys` store, and nothing ever reads that store (staticKey is unused as well). Sealing and replies all use rxKeys, so the outbound link's key is computed and then thrown away. Either use it or delete it, so the intended tx/rx split is clear.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 176,
+      "message": "serverConfig uses RequestClientCert and never verifies the peer chain, while the new cabinet.ServerConfig (RequireAnyClientCert plus verifyChain) goes unused. Any host on the LAN can complete the control handshake and install a status key for its own address. Reuse cabinet.ServerConfig so the CA check actually applies.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 168,
+      "message": "With L1NK_KEYLOG set, TLS traffic secrets are appended to a file created with mode 0644, so other local users can read them. Use 0600.",
+      "severity": "advice"
+    },
+    {
+      "file": "control.go",
+      "line": 114,
+      "message": "keys, rxKeys and dialed are package-level globals, so their state is shared across Serve calls and between tests, and it is never reset. Keeping them on the Serve/Announcer state would be more idiomatic and keep each run isolated.",
+      "severity": "advice"
+    },
+    {
+      "file": "session/session.go",
+      "line": 45,
+      "message": "Seal and Open (GCM), keyStore.decrypt/open with its GCM-then-CTR fallback, and keyStatusPacket have no tests, yet these are the behaviors this commit changes. Add a known-answer GCM vector and a keyStore test that covers per-peer versus static selection.",
+      "severity": "advice"
+    },
+    {
+      "file": "announce.go",
+      "line": 298,
+      "message": "Errors from Seal and send for the key-status packet are silently discarded on every 100ms tick. If sealing or sending fails, certification quietly never happens and nothing is traced.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change adds the OMNIS-DUO encrypted Pro DJ Link: a mutual-TLS control channel on 50006, per-link key derivation, and status encryption. It is not safe yet: a static key file makes every peer's replies encrypted, including plain CDJ-3000s, and the outbound link is never redialed after a player reboots.",
+  "tree": "68308c800800bd16f4081ccd33443184da1c58ba",
+  "version": 1
+}
