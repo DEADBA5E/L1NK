@@ -20,7 +20,7 @@ func New(stdout, stderr io.Writer) cli.Tool {
 	t := tool{err: stderr, in: os.Stdin, out: stdout}
 	return cli.Tool{
 		About:    "l1nk connects DJ libraries to Pro DJ Link players such as the CDJ-3000 and OMNIS-DUO.",
-		Commands: []cli.Command{t.serve(), t.sync(), t.watch()},
+		Commands: []cli.Command{t.play(), t.serve(), t.sync(), t.watch()},
 		Name:     "l1nk",
 		Notes:    "SRC is a music folder or a .cdb library (default: the current folder), or another library\nthat \"l1nk serve -h\" lists.",
 		Usage:    "[SRC]",

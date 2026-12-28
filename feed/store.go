@@ -5,6 +5,7 @@ import (
 	"context"
 	"maps"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strconv"
 	"sync"
@@ -14,19 +15,21 @@ import (
 )
 
 const (
-	BeatTimeout   = 2 * time.Second
-	EventDeck     = "deck"
-	EventFocus    = "focus"
-	EventGone     = "gone"
-	EventSnapshot = "snapshot"
-	FlagSource    = "flag"
-	Inferred      = "inferred"
-	MixerSource   = "mixer"
-	RetryAfter    = 15 * time.Second
-	SlotRekordbox = 4
-	SlotSD        = 2
-	SlotUSB       = 3
-	eventBuffer   = 64
+	BeatTimeout     = 2 * time.Second
+	EventDeck       = "deck"
+	EventFocus      = "focus"
+	EventGone       = "gone"
+	EventSnapshot   = "snapshot"
+	FlagSource      = "flag"
+	Inferred        = "inferred"
+	MixerSource     = "mixer"
+	RetryAfter      = 15 * time.Second
+	SlotRekordbox   = 4
+	SlotSD          = 2
+	SlotUSB         = 3
+	analysisRetries = 3
+	beatLag         = 100 * time.Millisecond
+	eventBuffer     = 64
 )
 
 type Key struct {
@@ -45,14 +48,19 @@ type Track struct {
 	ArtFrom  string  `json:"artFrom,omitempty"`
 	Artist   string  `json:"artist,omitempty"`
 	BPM      float64 `json:"bpm,omitempty"`
+	Cues     []Cue   `json:"cues,omitempty"`
 	Duration int     `json:"duration,omitempty"`
 	File     string  `json:"file,omitempty"`
 	Genre    string  `json:"genre,omitempty"`
 	Key      string  `json:"key,omitempty"`
 	Title    string  `json:"title,omitempty"`
 	Via      string  `json:"via,omitempty"`
+	Waveform string  `json:"waveform,omitempty"`
+	analysis string
 	artwork  uint32
+	grid     []gridBeat
 	image    string
+	partial  bool
 }
 
 type Mixer interface {
@@ -79,6 +87,7 @@ type Deck struct {
 	Pitch       float64   `json:"pitch"`
 	Player      byte      `json:"player"`
 	Playing     bool      `json:"playing"`
+	Position    int       `json:"position,omitempty"`
 	Since       time.Time `json:"since,omitzero"`
 	Slot        byte      `json:"slot,omitempty"`
 	Source      byte      `json:"source,omitempty"`
@@ -120,6 +129,7 @@ type Store struct {
 	models   map[byte]string
 	mu       sync.Mutex
 	pending  map[Key]bool
+	retries  map[Key]retry
 	subs     map[chan Event]struct{}
 	upstream map[string]map[byte]Deck
 	view     map[byte]Deck
@@ -135,7 +145,7 @@ func (s *Store) now() time.Time {
 func (s *Store) init() {
 	if s.decks == nil {
 		s.addrs, s.decks, s.failed, s.models = map[byte]netip.Addr{}, map[byte]*Deck{}, map[Key]time.Time{}, map[byte]string{}
-		s.pending, s.subs, s.upstream, s.view = map[Key]bool{}, map[chan Event]struct{}{}, map[string]map[byte]Deck{}, map[byte]Deck{}
+		s.pending, s.retries, s.subs, s.upstream, s.view = map[Key]bool{}, map[Key]retry{}, map[chan Event]struct{}{}, map[string]map[byte]Deck{}, map[byte]Deck{}
 	}
 }
 
@@ -192,6 +202,9 @@ func (s *Store) Beat(b l1nk.Beat) {
 	s.init()
 	d := s.deck(b.Player)
 	d.Model = cmp.Or(b.Model, d.Model)
+	if d.status && d.Playing && d.Beat != 0 && b.BeatInBar == d.BeatInBar%4+1 {
+		d.Beat++
+	}
 	d.TrackBPM, d.Pitch, d.BPM, d.BeatInBar = b.BPM, b.Pitch, b.Tempo(), b.BeatInBar
 	d.beatAt = d.seen
 	if !d.status {
@@ -207,14 +220,17 @@ func (s *Store) Status(st l1nk.PlayerStatus) {
 	d := s.deck(st.Player)
 	d.Model = cmp.Or(st.Model, d.Model)
 	if k := (Key{Slot: st.Slot, Source: st.Source, Track: st.Track}); k != d.key() {
-		d.Slot, d.Source, d.TrackID, d.Track, d.Art = st.Slot, st.Source, st.Track, nil, ""
+		d.Slot, d.Source, d.TrackID, d.Track, d.Art, d.Beat, d.beatAt = st.Slot, st.Source, st.Track, nil, "", 0, time.Time{}
 	}
 	playing := st.Playing
 	if st.Extended {
 		d.status = true
 		d.TrackBPM, d.Pitch, d.BPM, d.Master, d.Sync, d.OnAirFlag = st.BPM, st.Pitch, st.Tempo(), st.Master, st.Sync, st.OnAir
-		if st.Beat != 0 {
-			d.Beat, d.BeatInBar = st.Beat, st.BeatInBar
+		if late := st.Playing && st.Beat+1 == d.Beat && d.seen.Sub(d.beatAt) < beatLag; !late {
+			d.Beat = st.Beat
+			if st.Beat != 0 {
+				d.BeatInBar = st.BeatInBar
+			}
 		}
 	} else {
 		playing = st.Play == 3 || st.Play == 4 || st.Play == 7
@@ -385,6 +401,23 @@ func boolCompare(a, b bool) int {
 	return -1
 }
 
+type retry struct {
+	at    time.Time
+	count int
+}
+
+// ! Players from before the CDJ-2000NXS2 never give a whole analysis, so asking again has a limit.
+func (s *Store) wanted(d *Deck, now time.Time) bool {
+	k := d.key()
+	if d.Track == nil {
+		return now.Sub(s.failed[k]) >= RetryAfter
+	}
+	r := s.retries[k]
+	return d.Track.partial && r.count <= analysisRetries && now.Sub(r.at) >= RetryAfter
+}
+
+func (s *Store) retried(k Key) { s.retries[k] = retry{at: s.now(), count: s.retries[k].count + 1} }
+
 func (s *Store) resolve() {
 	if s.Lookup == nil {
 		return
@@ -392,12 +425,13 @@ func (s *Store) resolve() {
 	now := s.now()
 	for _, d := range s.decks {
 		k := d.key()
-		if k.Track == 0 || d.Track != nil || s.pending[k] || now.Sub(s.failed[k]) < RetryAfter {
+		if k.Track == 0 || !s.wanted(d, now) || s.pending[k] {
 			continue
 		}
 		addr, ok := s.addrs[k.Source]
 		if !ok {
 			s.failed[k] = now
+			s.retried(k)
 			if s.Trace != nil {
 				s.Trace("feed: " + k.String() + ": no address for player " + strconv.Itoa(int(k.Source)))
 			}
@@ -415,14 +449,20 @@ func (s *Store) resolve() {
 			delete(s.pending, k)
 			if err != nil {
 				s.failed[k] = s.now()
+				s.retried(k)
 				if s.Trace != nil {
 					s.Trace("feed: " + k.String() + ": " + err.Error())
 				}
 				return
 			}
 			delete(s.failed, k)
+			if t.partial {
+				s.retried(k)
+			} else {
+				delete(s.retries, k)
+			}
 			for _, d := range s.decks {
-				if d.key() == k {
+				if d.key() == k && (d.Track == nil || !t.partial || len(t.Cues) > len(d.Track.Cues)) {
 					d.Track, d.Art = &t, t.Art
 				}
 			}
@@ -434,6 +474,12 @@ func (s *Store) resolve() {
 func (s *Store) publish() {
 	s.infer()
 	s.resolve()
+	for _, d := range s.decks {
+		d.Position = 0
+		if d.Track != nil {
+			d.Position = gridTime(d.Track.grid, d.Beat)
+		}
+	}
 	view := s.merged()
 	for p, d := range view {
 		if old, ok := s.view[p]; !ok || !same(old, d) {
@@ -455,7 +501,7 @@ func (s *Store) publish() {
 func same(a, b Deck) bool {
 	ta, tb := a.Track, b.Track
 	a.Track, b.Track, a.seen, b.seen, a.beatAt, b.beatAt = nil, nil, time.Time{}, time.Time{}, time.Time{}, time.Time{}
-	return a == b && (ta == tb || ta != nil && tb != nil && *ta == *tb)
+	return a == b && (ta == tb || reflect.DeepEqual(ta, tb))
 }
 
 func (s *Store) send(e Event) {

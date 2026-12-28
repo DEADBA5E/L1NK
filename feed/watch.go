@@ -33,6 +33,7 @@ type Watcher struct {
 	Interface string
 	Join      *l1nk.Config
 	Link      string
+	Play      *Player
 	Ports     []int
 	Resolver  *Resolver
 	Store     *Store
@@ -48,7 +49,7 @@ type Watcher struct {
 
 func NewWatcher(name string, device byte, trace func(string)) *Watcher {
 	art := &Art{}
-	r := &Resolver{Art: art, Device: device, Trace: trace}
+	r := &Resolver{Art: art, Device: device, Trace: trace, Waveforms: &Art{Limit: cachedTracks}}
 	return &Watcher{Art: art, Resolver: r, Store: &Store{Lookup: r, Name: name, Trace: trace}, Trace: trace}
 }
 
@@ -66,7 +67,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 	if err != nil {
 		return errors.Wrap(err, "feed: listen")
 	}
-	api := &Server{Art: w.Art, Store: w.Store, Trace: w.Trace, Upstreams: w.upstreams, Web: visuals}
+	api := &Server{Art: w.Art, Store: w.Store, Trace: w.Trace, Upstreams: w.upstreams, Waveforms: w.Resolver.Waveforms, Web: visuals}
 	srv := &http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	ports := w.Ports
 	if len(ports) == 0 && w.Join != nil {
@@ -74,8 +75,12 @@ func (w *Watcher) Run(ctx context.Context) error {
 	}
 	errs := make(chan error, 6)
 	go func() { errs <- w.Store.Run(ctx) }()
+	hear := func() error { return (&l1nk.Monitor{Observer: w.Store}).Listen(ctx, w.Link, ports...) }
+	if w.Play != nil {
+		hear = func() error { return w.Play.Run(ctx, w.Store) }
+	}
 	go func() {
-		err := (&l1nk.Monitor{Observer: w.Store}).Listen(ctx, w.Link, ports...)
+		err := hear()
 		if err != nil {
 			cancel()
 		}

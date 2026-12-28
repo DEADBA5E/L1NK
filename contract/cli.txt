@@ -3,6 +3,7 @@ l1nk connects DJ libraries to Pro DJ Link players such as the CDJ-3000 and OMNIS
 
 Usage: l1nk COMMAND [flags] [SRC]
 
+  play   Play a library into the feed, without players
   serve  Serve a library to players
   sync   Download and analyze streaming playlists
   watch  Serve what each deck is playing
@@ -12,6 +13,19 @@ that "l1nk serve -h" lists.
 
 Run "l1nk COMMAND -h" for a command's flags.
 Exit codes: 0 success, 1 failed, 2 wrong usage.
+
+$ l1nk play -h
+Usage: l1nk play [flags] [SRC]
+
+Try out visuals without players: a stand-in CDJ plays a library into a feed like the one of
+"l1nk watch", over and over, with its beats, cue points and covers. It makes no sound, and
+sends nothing to the players on the network.
+
+  -addr ADDR      address to serve the feed on (default :8791)
+  -advertise      advertise the feed over mDNS, so visuals and other watchers follow it
+  -around N       play only the N beats before and after each cue point (default: whole tracks)
+  -name NAME      name of the feed (default: this computer's, with " (play)")
+  -playlist NAME  playlist to play (default: every track)
 
 $ l1nk serve -h
 Usage: l1nk serve [flags] [SRC]
@@ -65,6 +79,8 @@ without joining the link:
   GET /api/decks     every deck and the focus deck, as JSON
   GET /api/events    the same as server-sent events: snapshot, deck, focus, gone
   GET /art/{hash}    cover art by content hash
+  GET /waveform/{hash}
+                     waveform overview: the red, green and blue of each column, up to 127
   GET /play          visuals that follow the decks, from https://deadv1z.com
 
 Players only send their full status to devices on the link, so a passive watch sees beats,
