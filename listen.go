@@ -3,6 +3,7 @@ package l1nk
 import (
 	"context"
 	"net"
+	"net/netip"
 	"strconv"
 
 	"github.com/cockroachdb/errors"
@@ -20,7 +21,7 @@ func Listen(ctx context.Context, cfg Config) error {
 	}
 	if cfg.Interface == "" {
 		cfg.Trace("waiting for a player")
-		name, err := PlayerInterface(ctx, cfg.DiscoveryAddr, cfg.Trace)
+		name, addr, err := hearPlayer(ctx, cfg.DiscoveryAddr, cfg.Trace)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -28,6 +29,9 @@ func Listen(ctx context.Context, cfg Config) error {
 			return err
 		}
 		cfg.Interface = name
+		if first, err := InterfaceLink(name, netip.Addr{}); err == nil && first.Addr != addr {
+			cfg.Addr = addr
+		}
 		cfg.Trace("found a player on " + name)
 	}
 	for {

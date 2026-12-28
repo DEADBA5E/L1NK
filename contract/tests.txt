@@ -37,6 +37,17 @@ github.com/DEADBA5E/L1NK
       wired-full
     SendsFromItsAddress
     WaitsForRekordbox
+  TestHearPlayer
+    Address
+      elsewhere
+      first
+      second
+    Stops
+    Unmatched
+    Waits
+      cdj
+      mixer
+      omnis-duo
   TestListen
     Joins
     Rejects
@@ -59,14 +70,6 @@ github.com/DEADBA5E/L1NK
       link
       rekordbox
       wlan
-  TestPlayerInterface
-    Reaches
-    Stops
-    Unmatched
-    Waits
-      cdj
-      mixer
-      omnis-duo
   TestTurn
     KeepAlive
       forgotten
