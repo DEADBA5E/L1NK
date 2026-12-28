@@ -1,0 +1,30 @@
+{
+  "base": "07913ef8bc4d0c56d8bf65cff597704cc29cb9e3",
+  "commit": "0ed17c26a0cd3f32a4957d73fd9d75b16f3625d4",
+  "cost_usd": 0.5826206999999999,
+  "findings": [
+    {
+      "file": "feed/watch.go",
+      "line": 157,
+      "message": "If the interface named by -interface does not exist yet, ifaces() returns nil, which Advertise treats as \"all interfaces\". If any other interface is up, registration succeeds and the loop blocks until shutdown, so the feed stays advertised on the wrong networks and never moves to the requested one when it appears. A missing named interface should be an error that is retried. When registration does fail, ifaces() also traces the lookup error every 10 seconds, bypassing the `failed` dedupe.",
+      "severity": "blocking"
+    },
+    {
+      "file": "feed/watch.go",
+      "line": 158,
+      "message": "Success is judged only by Advertise's error, but addrs() can be empty when an interface is up before it has an address (e.g. Ethernet awaiting DHCP, or macOS with only loopback/link-local). From memory, zeroconf.RegisterProxy accepts an empty IP list if a multicast join works, so the watcher would advertise with no address records, stop retrying, and stay unreachable after the network arrives, which is the case this commit claims to fix. Treat an empty addrs(ifaces) as a retryable error.",
+      "severity": "blocking"
+    },
+    {
+      "file": "feed/watch.go",
+      "line": 154,
+      "message": "The new retry loop has no test: nothing in the *_test.go files exercises Advertise or Watcher.advertise. Failing first then succeeding, a missing named interface, no usable address, and cancellation while waiting are all unverified; making the register function and retry delay injectable (as giveUp already is) would allow it.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-6 claude-haiku-5-5",
+  "summary": "Adds an Android-capable interface lookup and moves mDNS advertising into a retry loop, re-reading interfaces for each browse round. The retry only covers outright registration errors, so two startup cases can still leave the feed advertised wrongly for the life of the process. I could not open the zeroconf source here; claims about it are from memory of v1.0.0.",
+  "tree": "2fbd949c8d87a26e2a3b3244959d5b8ff7bb66e8",
+  "version": 1
+}
