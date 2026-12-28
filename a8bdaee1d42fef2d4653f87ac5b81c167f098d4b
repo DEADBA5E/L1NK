@@ -1,0 +1,36 @@
+{
+  "base": "a4fbf1fbd2f389fbb7108dceab5be88496352889",
+  "commit": "aaa2e5b3f8a94a52eb095fddfc80ce43ba4a8be1",
+  "cost_usd": 1.1940834,
+  "findings": [
+    {
+      "file": "feed/resolve.go",
+      "line": 156,
+      "message": "When exportAnalysis fails (for example an NFS timeout reading the DAT or EXT file), the error is only traced and t.partial stays false, so keepTrack caches the track without cues, grid or waveform. Every later load of that track then lacks cues and position until the drive's database changes. The dbserver path sets partial for the same failure; this one should too, with a test.",
+      "severity": "blocking"
+    },
+    {
+      "file": "feed/store.go",
+      "line": 440,
+      "message": "A partial track is left out of the resolver cache so it can be retried, but the store assigns it to the deck, and resolve() skips decks whose Track is non-nil. After one analysis timeout the deck has no waveform, and maybe no cues or position, until the DJ loads another track. Retry partial results after RetryAfter while the track stays loaded.",
+      "severity": "advice"
+    },
+    {
+      "file": "feed/http.go",
+      "line": 137,
+      "message": "fetch now gets the decoded r.URL.Path and concatenates it into the upstream URL, where the old code used url.PathEscape(hash). A request such as /art/..%2F..%2Fx or /art/a%3Fb makes L1NK send GETs to other paths or queries on its upstream hosts. The hash check stops content coming back, but the request is still made; pass r.URL.EscapedPath() or escape the hash again.",
+      "severity": "advice"
+    },
+    {
+      "file": "feed/player.go",
+      "line": 79,
+      "message": "load requests and parses the beat grid, then dbAnalysis requests the same grid on the same connection and parses it again with the near-identical parseReplyGrid. Keeping bar and tempo in one parsed grid in analysis would remove the duplicate request and the second parser.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-6 claude-haiku-5-5",
+  "summary": "Adds cue points, beat positions and waveforms to the feed, and an \"l1nk play\" command that plays a library into it without players. It is mostly sound, but tracks whose analysis fails once can stay without cues, and upstream fetches lost their path escaping.",
+  "tree": "a8bdaee1d42fef2d4653f87ac5b81c167f098d4b",
+  "version": 1
+}
