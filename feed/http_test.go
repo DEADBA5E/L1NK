@@ -88,7 +88,7 @@ func webFeed(t *testing.T, site string) *httptest.Server {
 
 func testWeb(t *testing.T) {
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, r.Host+r.URL.Path+r.Header.Get("Cookie"))
+		_, _ = io.WriteString(w, r.Host+r.URL.Path+r.Header.Get("Authorization")+r.Header.Get("Cookie"))
 	}))
 	defer site.Close()
 	srv := webFeed(t, site.URL)
@@ -96,6 +96,7 @@ func testWeb(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	req.SetBasicAuth("another", "local-app")
 	req.AddCookie(&http.Cookie{Name: "session", Value: "another-local-app"})
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
