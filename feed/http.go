@@ -34,6 +34,7 @@ type Server struct {
 	Store     *Store
 	Trace     func(string)
 	Upstreams func() []string
+	Waveforms *Art
 	Web       *url.URL
 }
 
@@ -41,7 +42,8 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+APIPath+"/decks", s.decks)
 	mux.HandleFunc("GET "+APIPath+"/events", s.events)
-	mux.HandleFunc("GET /art/{hash}", s.art)
+	mux.Handle("GET /art/{hash}", s.stored(s.Art, Decode))
+	mux.Handle("GET /waveform/{hash}", s.stored(s.Waveforms, decodeWaveform))
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		mux.ServeHTTP(w, r)
@@ -52,6 +54,7 @@ func (s *Server) Handler() http.Handler {
 	root := http.NewServeMux()
 	root.Handle("GET "+APIPath+"/", api)
 	root.Handle("GET /art/", api)
+	root.Handle("GET /waveform/", api)
 	root.Handle("GET /", s.web())
 	return root
 }
@@ -121,21 +124,30 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) art(w http.ResponseWriter, r *http.Request) {
-	hash := r.PathValue("hash")
-	img, ok := s.Art.Get(hash)
-	if !ok && s.Upstreams != nil && r.Header.Get(forwarded) == "" {
-		img, ok = s.fetch(r.Context(), hash)
+func decodeWaveform(b []byte) (Image, bool) { return Image{Data: b, Type: waveformType}, true }
+
+func (s *Server) stored(kept *Art, decode func([]byte) (Image, bool)) http.Handler {
+	if kept == nil {
+		return http.NotFoundHandler()
 	}
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Header().Set("Content-Length", strconv.Itoa(len(img.Data)))
-	w.Header().Set("Content-Type", img.Type)
-	w.Header().Set("ETag", strconv.Quote(hash))
-	_, _ = w.Write(img.Data)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hash := r.PathValue("hash")
+		img, ok := kept.Get(hash)
+		if !ok && s.Upstreams != nil && r.Header.Get(forwarded) == "" {
+			if img, ok = s.fetch(r.Context(), r.URL.EscapedPath(), hash, decode); ok {
+				kept.Put(img)
+			}
+		}
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		w.Header().Set("Content-Length", strconv.Itoa(len(img.Data)))
+		w.Header().Set("Content-Type", img.Type)
+		w.Header().Set("ETag", strconv.Quote(hash))
+		_, _ = w.Write(img.Data)
+	})
 }
 
 func (s *Server) client() *http.Client {
@@ -145,9 +157,9 @@ func (s *Server) client() *http.Client {
 	return &http.Client{Timeout: 5 * time.Second}
 }
 
-func (s *Server) fetch(ctx context.Context, hash string) (Image, bool) {
+func (s *Server) fetch(ctx context.Context, path, hash string, decode func([]byte) (Image, bool)) (Image, bool) {
 	for _, base := range s.Upstreams() {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, BaseURL(base)+"/art/"+url.PathEscape(hash), nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, BaseURL(base)+path, nil)
 		if err != nil {
 			continue
 		}
@@ -161,8 +173,7 @@ func (s *Server) fetch(ctx context.Context, hash string) (Image, bool) {
 		if err != nil || resp.StatusCode != http.StatusOK {
 			continue
 		}
-		if img, ok := Decode(b); ok && Hash(b) == hash {
-			s.Art.Put(img)
+		if img, ok := decode(b); ok && Hash(b) == hash {
 			return img, true
 		}
 	}

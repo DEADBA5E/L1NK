@@ -20,6 +20,7 @@ l1nk serve ~/Library/Pioneer/rekordbox           # the rekordbox collection
 l1nk serve -mode rekordbox -watch :8791 ~/Music  # to an OMNIS-DUO, with a now-playing feed
 l1nk watch -upstream auto                        # what each deck is playing, from every feed
 l1nk watch -link                                 # the same, joined to the link with no library
+l1nk play -playlist House -around 16 ~/Music      # try visuals without players: beats and cue points, no sound
 ```
 
 Make a `.cdb` library with [deadbea7](https://github.com/DEADBA5E/BEA7): `deadbea7 analyze ~/Music`.
@@ -27,7 +28,7 @@ Make a `.cdb` library with [deadbea7](https://github.com/DEADBA5E/BEA7): `deadbe
 1. **Say hello.** L1NK announces itself on the network the way a CDJ does. The players then list it as a LINK source, or as WLAN when two computers are on LINK already.
 2. **Browse.** When a DJ opens it, the player asks L1NK for playlists, tracks and covers. L1NK looks them up in your library, which it only reads.
 3. **Load.** The player asks for the track's beat grid, cues and waveforms, then reads the audio file over the network a piece at a time.
-4. **Watch.** Players keep reporting their track, tempo and play state. With `-watch`, L1NK turns that into JSON and live events that a web page can use. Open http://localhost:8791/play on the same computer for [V1Z](https://github.com/DEADBA5E/V1Z) visuals that follow the decks.
+4. **Watch.** Players keep reporting their track, tempo, beat and play state. With `-watch`, L1NK turns that, and the cue points of the tracks, into JSON and live events that a web page can use. Open http://localhost:8791/play on the same computer for [V1Z](https://github.com/DEADBA5E/V1Z) visuals that follow the decks.
 
 A playlist you reorder shows its new order when a player next opens it. New tracks and playlists show after a restart. `l1nk serve -h` lists every source and flag.
 

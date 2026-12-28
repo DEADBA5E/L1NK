@@ -162,6 +162,41 @@ func TestStore(t *testing.T) {
 			t.Fatalf("deck %+v still playing without beats", d)
 		}
 	})
+	t.Run("Count", func(t *testing.T) {
+		c := &clock{now: time.Unix(1000, 0)}
+		s := &feed.Store{Clock: c.Now}
+		at := func(track, beat uint32, bar byte, flags ...string) func() {
+			st := playing(1, track, flags...)
+			st.Beat, st.BeatInBar = beat, bar
+			return func() { s.Status(st) }
+		}
+		beat := func(bar byte) func() { return func() { s.Beat(l1nk.Beat{BPM: 120, BeatInBar: bar, Player: 1}) } }
+		for _, tc := range []struct {
+			name string
+			step func()
+			wait time.Duration
+			want uint32
+		}{
+			{name: "beat-before-status", step: beat(3)},
+			{name: "status", step: at(5, 15, 3), want: 15},
+			{name: "beat-of-status", step: beat(3), want: 15},
+			{name: "next-beat", step: beat(4), wait: 400 * time.Millisecond, want: 16},
+			{name: "late-status", step: at(5, 15, 3), wait: 20 * time.Millisecond, want: 16},
+			{name: "next-bar", step: beat(1), wait: 480 * time.Millisecond, want: 17},
+			{name: "missed-beat", step: beat(3), wait: time.Second, want: 17},
+			{name: "caught-up", step: at(5, 19, 3), want: 19},
+			{name: "back-a-beat", step: at(5, 18, 2), wait: 200 * time.Millisecond, want: 18},
+			{name: "paused", step: at(5, 18, 2, "paused"), want: 18},
+			{name: "beat-while-paused", step: beat(3), want: 18},
+			{name: "another-track", step: at(6, 0, 0)},
+		} {
+			c.Add(tc.wait)
+			tc.step()
+			if got := s.Snapshot().Decks[0].Beat; got != tc.want {
+				t.Fatalf("%s: beat %d, want %d", tc.name, got, tc.want)
+			}
+		}
+	})
 	t.Run("Resolve", func(t *testing.T) {
 		c := &clock{now: time.Unix(1000, 0)}
 		found := feed.Key{Slot: feed.SlotUSB, Source: 2, Track: 6}

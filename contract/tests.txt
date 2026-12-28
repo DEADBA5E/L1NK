@@ -204,7 +204,18 @@ github.com/DEADBA5E/L1NK/feed_test
     Store
       decodes-jpeg-and-png-only
       evicts-least-recent
+  TestPlayer
+    Beats
+      around-cues
+      skips-a-missing-track
+      whole-track
+    Missing
   TestResolver
+    AnalysisUnreadable
+    Cues
+      dbserver
+      export
+    CuesLater [slow]
     DBServer
       blob
       tag
@@ -227,6 +238,7 @@ github.com/DEADBA5E/L1NK/feed_test
       decks
       events
       upstream-art
+      upstream-path
       web
       web-unreachable
     Follow
@@ -236,6 +248,7 @@ github.com/DEADBA5E/L1NK/feed_test
       takes-only-upstream-own-decks
   TestStore
     Beats
+    Count
     Events
     Focus
       beats-only
@@ -265,6 +278,14 @@ github.com/DEADBA5E/L1NK/internal/command
       master.db
       player
       rekordbox
+  TestPlay
+    Collection
+    Feed [slow]
+    Playlist
+      any-case
+      everything
+      in-a-folder-of-its-name
+      unknown
   TestScope
     serve
       everything

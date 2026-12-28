@@ -56,6 +56,7 @@ type Resolver struct {
 	QueryPort int
 	Timeout   time.Duration
 	Trace     func(string)
+	Waveforms *Art
 	exports   map[Media]*loading
 	mounts    map[Media]mount
 	mu        sync.Mutex
@@ -150,17 +151,31 @@ func (r *Resolver) Resolve(ctx context.Context, k Key, addr netip.Addr) (Track, 
 		}
 	}
 	r.artwork(ctx, media, fsys, &t, k, blob)
-	r.mu.Lock()
-	if r.tracks == nil || len(r.tracks) >= cachedTracks {
-		r.tracks = map[Key]Track{}
+	if t.analysis != "" {
+		if a, err := exportAnalysis(fsys, t.analysis); err != nil {
+			r.trace("analysis of " + k.String() + ": " + err.Error())
+			t.partial = true
+		} else {
+			r.analyzed(&t, a)
+		}
 	}
-	r.tracks[k] = t
-	r.mu.Unlock()
-	r.trace("resolved " + k.String() + " via " + t.Via + ": " + t.Artist + " - " + t.Title + " art " + cmp.Or(t.ArtFrom, "none"))
+	if !t.partial {
+		r.keepTrack(k, t)
+	}
+	r.trace("resolved " + k.String() + " via " + t.Via + ": " + t.Artist + " - " + t.Title + " art " + cmp.Or(t.ArtFrom, "none") + ", " + strconv.Itoa(len(t.Cues)) + " cues")
 	if exported {
 		r.export(media)
 	}
 	return t, nil
+}
+
+func (r *Resolver) keepTrack(k Key, t Track) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.tracks == nil || len(r.tracks) >= cachedTracks {
+		r.tracks = map[Key]Track{}
+	}
+	r.tracks[k] = t
 }
 
 func (r *Resolver) media(ctx context.Context, m Media, source byte) (fs.FS, error) {
@@ -338,7 +353,7 @@ func find(src *export.Source, id uint32) (Track, bool) {
 	t := tracks[i]
 	return Track{
 		Album: t.Album.Name, Artist: t.Artist.Name, BPM: float64(t.BPM) / 100, Duration: t.Length, File: t.FolderPath,
-		Genre: t.Genre.Name, Key: t.Key.Name, Title: t.Title, Via: "export", image: t.ImagePath,
+		Genre: t.Genre.Name, Key: t.Key.Name, Title: t.Title, Via: "export", analysis: t.AnalysisDataPath, image: t.ImagePath,
 	}, true
 }
 
@@ -423,7 +438,20 @@ func (r *Resolver) fromDBServer(addr netip.Addr, k Key) (Track, []byte, error) {
 			}
 		}
 	}
+	a, err := dbAnalysis(c, device, k)
+	if err != nil {
+		r.trace("analysis of " + k.String() + ": " + err.Error())
+		t.partial = true
+	}
+	r.analyzed(&t, a)
 	return t, blob, nil
+}
+
+func (r *Resolver) analyzed(t *Track, a analysis) {
+	t.Cues, t.grid = a.cues, a.grid
+	if len(a.waveform) > 0 && r.Waveforms != nil {
+		t.Waveform = r.Waveforms.Put(Image{Data: a.waveform, Type: waveformType})
+	}
 }
 
 func (r *Resolver) keep(t *Track, b []byte, from string) bool {

@@ -13,8 +13,10 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -22,6 +24,7 @@ import (
 	"github.com/DEADBA5E/CDB/cdbtest"
 	"github.com/DEADBA5E/CDB/onelib"
 
+	l1nk "github.com/DEADBA5E/L1NK"
 	"github.com/DEADBA5E/L1NK/dbserver"
 	"github.com/DEADBA5E/L1NK/export"
 	"github.com/DEADBA5E/L1NK/feed"
@@ -165,7 +168,7 @@ func TestResolver(t *testing.T) {
 					}
 				}
 				again, err := r.Resolve(context.Background(), feed.Key{Slot: feed.SlotSD, Source: 2, Track: tc.track}, loopback)
-				if err != nil || again != got || mounts != 2 {
+				if err != nil || !reflect.DeepEqual(again, got) || mounts != 2 {
 					t.Fatalf("cached %+v %v after %d mounts", again, err, mounts)
 				}
 			})
@@ -289,6 +292,99 @@ func TestResolver(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) { tc.test(t) })
 		}
 	})
+	t.Run("Cues", func(t *testing.T) {
+		want := []feed.Cue{
+			{Beat: 1, Name: "Intro", Time: 60},
+			{Beat: 2, Color: "#ff0000", Hot: "A", Name: "Drop", Time: 500},
+			{Beat: 3, Color: "#ff0000", End: 1500, Hot: "E", Time: 1000},
+		}
+		files := exportFS(t)
+		analyzed(t, files, 1, []uint32{50, 550, 1050, 1550}, want)
+		var mounts int
+		mount := mountFS(files, &mounts)
+		none := func(context.Context, feed.Media) (fs.FS, io.Closer, error) { return nil, nil, fs.ErrNotExist }
+		for _, tc := range []struct {
+			mount feed.Mounter
+			name  string
+			slot  byte
+			via   string
+		}{
+			{mount: mount, name: "export", slot: feed.SlotUSB, via: "export"},
+			{mount: none, name: "dbserver", slot: feed.SlotRekordbox, via: "dbserver"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				r := &feed.Resolver{Mount: tc.mount, QueryPort: serveFiles(t, files), Waveforms: &feed.Art{}}
+				if tc.via == "export" {
+					if err := r.Warm(t.Context(), feed.Media{Addr: loopback, Slot: tc.slot}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				got, err := r.Resolve(t.Context(), feed.Key{Slot: tc.slot, Source: 2, Track: 1}, loopback)
+				if err != nil || got.Via != tc.via || !reflect.DeepEqual(got.Cues, want) {
+					t.Fatalf("cues %+v via %s %v, want %+v", got.Cues, got.Via, err, want)
+				}
+				if w, ok := r.Waveforms.Get(got.Waveform); !ok || !bytes.Equal(w.Data, []byte{10, 20, 30, 40, 50, 127}) {
+					t.Fatalf("waveform %q is %v", got.Waveform, w.Data)
+				}
+				s := &feed.Store{Lookup: r}
+				st := playing(1, 1)
+				st.Slot, st.Source, st.Beat = tc.slot, 2, 3
+				s.Device(l1nk.Device{Address: loopback, Number: 2})
+				eventually(t, func() bool {
+					s.Status(st)
+					return s.Snapshot().Decks[0].Position == 1050
+				})
+			})
+		}
+	})
+	t.Run("CuesLater", func(t *testing.T) {
+		if testing.Short() {
+			t.Skip("waits for the analysis to time out")
+		}
+		files := exportFS(t)
+		analyzed(t, files, 1, []uint32{50, 550}, []feed.Cue{{Hot: "A", Time: 500}})
+		none := func(context.Context, feed.Media) (fs.FS, io.Closer, error) { return nil, nil, fs.ErrNotExist }
+		h := &flaky{Handler: fileLibrary(t, files)}
+		h.fails.Store(1)
+		r := &feed.Resolver{Mount: none, QueryPort: serveHandler(t, h)}
+		for _, want := range []int{0, 1} {
+			got, err := r.Resolve(t.Context(), feed.Key{Slot: feed.SlotRekordbox, Source: 2, Track: 1}, loopback)
+			if err != nil || got.Title == "" || len(got.Cues) != want {
+				t.Fatalf("%q with cues %+v %v, want %d", got.Title, got.Cues, err, want)
+			}
+		}
+	})
+	t.Run("AnalysisUnreadable", func(t *testing.T) {
+		files := exportFS(t)
+		analyzed(t, files, 1, []uint32{50, 550}, []feed.Cue{{Hot: "A", Time: 500}})
+		var mounts int
+		fsys := &unreadableFS{FS: files}
+		fsys.fails.Store(2)
+		r := &feed.Resolver{Mount: mountFS(fsys, &mounts)}
+		if err := r.Warm(t.Context(), feed.Media{Addr: loopback, Slot: feed.SlotUSB}); err != nil {
+			t.Fatal(err)
+		}
+		c := &clock{now: time.Unix(1000, 0)}
+		s := &feed.Store{Clock: c.Now, Lookup: r}
+		s.Device(l1nk.Device{Address: loopback, Number: 2})
+		cues := func(want int) func() bool {
+			return func() bool {
+				s.Status(playing(2, 1))
+				d, ok := s.Focus()
+				return ok && d.Track != nil && len(d.Track.Cues) == want
+			}
+		}
+		eventually(t, cues(0))
+		eventually(t, func() bool {
+			second := playing(3, 1)
+			second.Source = 2
+			s.Status(second)
+			decks := s.Snapshot().Decks
+			return len(decks) == 2 && decks[1].Track != nil
+		})
+		c.Add(feed.RetryAfter)
+		eventually(t, cues(1))
+	})
 	t.Run("NFS", func(t *testing.T) {
 		fsys := exportFS(t)
 		fsys[getIt] = &fstest.MapFile{Data: tagged(apic(3, cover))}
@@ -323,9 +419,83 @@ func TestResolver(t *testing.T) {
 	})
 }
 
-func serveLibrary(t *testing.T) int {
+func analyzed(t *testing.T, files fstest.MapFS, track uint32, grid []uint32, cues []feed.Cue) {
 	t.Helper()
-	fsys := exportFS(t)
+	be := binary.BigEndian
+	section := func(name string, header, body []byte) []byte {
+		b := be.AppendUint32([]byte(name), uint32(12+len(header)))
+		b = be.AppendUint32(b, uint32(12+len(header)+len(body)))
+		return append(append(b, header...), body...)
+	}
+	var beats []byte
+	for i, at := range grid {
+		beats = be.AppendUint32(be.AppendUint16(be.AppendUint16(beats, uint16(i%4+1)), 12000), at)
+	}
+	pqtz := section("PQTZ", be.AppendUint32(make([]byte, 8), uint32(len(grid))), beats)
+	var entries []byte
+	for _, c := range cues {
+		e := make([]byte, 32)
+		e[4] = 1
+		if c.Hot != "" {
+			be.PutUint32(e, uint32(c.Hot[0]-'A'+1))
+		}
+		be.PutUint32(e[8:], uint32(c.Time))
+		be.PutUint32(e[12:], 0xffffffff)
+		if c.End != 0 {
+			e[4] = 2
+			be.PutUint32(e[12:], uint32(c.End))
+		}
+		name := make([]byte, 0, 2*len(c.Name)+2)
+		for _, r := range c.Name + "\x00" {
+			name = be.AppendUint16(name, uint16(r))
+		}
+		be.PutUint32(e[28:], uint32(len(name)))
+		e = append(e, name...)
+		if c.Color != "" {
+			e = append(e, 42, 0xff, 0, 0)
+		} else {
+			e = append(e, 0, 0, 0, 0)
+		}
+		entries = append(entries, section("PCP2", nil, e)...)
+	}
+	pco2 := section("PCO2", make([]byte, 8), entries)
+	src, err := export.OpenFS(files, "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracks, _ := src.Tracks()
+	for _, tr := range tracks {
+		if tr.ID == track {
+			base := strings.TrimPrefix(strings.TrimSuffix(tr.AnalysisDataPath, ".DAT"), "/")
+			files[base+".DAT"] = &fstest.MapFile{Data: section("PMAI", nil, pqtz)}
+			files[base+".EXT"] = &fstest.MapFile{Data: section("PMAI", nil, append(pco2, section("PWV4", make([]byte, 12), []byte{1, 2, 3, 10, 20, 30, 4, 5, 6, 40, 50, 200})...))}
+		}
+	}
+}
+
+func serveLibrary(t *testing.T) int { return serveFiles(t, exportFS(t)) }
+
+// ! A flaky handler leaves the first requests for cues unanswered.
+type flaky struct {
+	dbserver.Handler
+	fails atomic.Int32
+}
+
+func (f *flaky) Handle(ctx context.Context, req dbserver.Message) (dbserver.Reply, error) {
+	if req.Type == dbserver.TypeCuesNXS2 && f.fails.Add(-1) >= 0 {
+		<-ctx.Done()
+		return dbserver.Reply{}, ctx.Err()
+	}
+	return f.Handler.Handle(ctx, req)
+}
+
+func serveFiles(t *testing.T, fsys fstest.MapFS) int {
+	t.Helper()
+	return serveHandler(t, fileLibrary(t, fsys))
+}
+
+func fileLibrary(t *testing.T, fsys fstest.MapFS) *library.Library {
+	t.Helper()
 	src, err := export.OpenFS(fsys, "/")
 	if err != nil {
 		t.Fatal(err)
@@ -334,6 +504,11 @@ func serveLibrary(t *testing.T) int {
 	if err := lib.Load(); err != nil {
 		t.Fatal(err)
 	}
+	return lib
+}
+
+func serveHandler(t *testing.T, h dbserver.Handler) int {
+	t.Helper()
 	query, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -344,7 +519,7 @@ func serveLibrary(t *testing.T) int {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- (&dbserver.Server{Device: 0x11, Handler: lib}).Serve(ctx, query, db) }()
+	go func() { done <- (&dbserver.Server{Device: 0x11, Handler: h}).Serve(ctx, query, db) }()
 	t.Cleanup(func() {
 		cancel()
 		<-done
@@ -401,6 +576,20 @@ type slowFS struct {
 	fs.FS
 	release chan struct{}
 }
+
+type unreadableFS struct {
+	fs.FS
+	fails atomic.Int32
+}
+
+func (u *unreadableFS) Open(name string) (fs.File, error) {
+	if strings.HasSuffix(name, ".EXT") && u.fails.Add(-1) >= 0 {
+		return nil, context.DeadlineExceeded
+	}
+	return u.FS.Open(name)
+}
+
+func (u *unreadableFS) Stat(name string) (fs.FileInfo, error) { return fs.Stat(u.FS, name) }
 
 func (s *slowFS) Open(name string) (fs.File, error) {
 	if name == export.Database {

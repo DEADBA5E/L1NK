@@ -20,7 +20,7 @@ import (
 func newFeed(t *testing.T, name string, upstreams ...string) (*feed.Store, *feed.Art, *httptest.Server) {
 	t.Helper()
 	store, art := &feed.Store{Name: name}, &feed.Art{}
-	api := &feed.Server{Art: art, Store: store}
+	api := &feed.Server{Art: art, Store: store, Waveforms: art}
 	if upstreams != nil {
 		api.Upstreams = func() []string { return upstreams }
 	}
@@ -53,6 +53,7 @@ func TestServer(t *testing.T) {
 			{name: "events", test: testEvents},
 			{name: "art", test: testServeArt},
 			{name: "upstream-art", test: testUpstreamArt},
+			{name: "upstream-path", test: testUpstreamPath},
 			{name: "art-not-forwarded-twice", test: testArtLoop},
 			{name: "web", test: testWeb},
 			{name: "web-unreachable", test: testWebUnreachable},
@@ -207,6 +208,10 @@ func testServeArt(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/png" || string(b) != string(img.Data) || !strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
 		t.Fatalf("art %d %v", resp.StatusCode, resp.Header)
 	}
+	wave := art.Put(feed.Image{Data: []byte{1, 2, 3}, Type: "application/octet-stream"})
+	if resp, b := get(t, srv.URL+"/waveform/"+wave); resp.StatusCode != http.StatusOK || string(b) != "\x01\x02\x03" {
+		t.Fatalf("waveform %d %q", resp.StatusCode, b)
+	}
 	if resp, _ := get(t, srv.URL+"/art/missing"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("missing art %d", resp.StatusCode)
 	}
@@ -223,6 +228,25 @@ func testUpstreamArt(t *testing.T) {
 	}
 	if _, ok := art.Get(hash); !ok {
 		t.Fatal("upstream art not kept")
+	}
+	wave := upArt.Put(feed.Image{Data: []byte{1, 2, 3}, Type: "application/octet-stream"})
+	if resp, b := get(t, srv.URL+"/waveform/"+wave); resp.StatusCode != http.StatusOK || string(b) != "\x01\x02\x03" {
+		t.Fatalf("waveform %d %q", resp.StatusCode, b)
+	}
+}
+
+func testUpstreamPath(t *testing.T) {
+	asked := make(chan string, 1)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- r.RequestURI
+		http.NotFound(w, r)
+	}))
+	defer up.Close()
+	_, _, srv := newFeed(t, "mac", up.URL)
+	const path = "/art/a%3Fb%2F..%2Fc"
+	get(t, srv.URL+path)
+	if got := <-asked; got != path {
+		t.Fatalf("asked upstream for %s, want %s", got, path)
 	}
 }
 

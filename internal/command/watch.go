@@ -43,6 +43,8 @@ without joining the link:
   GET /api/decks     every deck and the focus deck, as JSON
   GET /api/events    the same as server-sent events: snapshot, deck, focus, gone
   GET /art/{hash}    cover art by content hash
+  GET /waveform/{hash}
+                     waveform overview: the red, green and blue of each column, up to 127
   GET /play          visuals that follow the decks, from https://deadv1z.com
 
 Players only send their full status to devices on the link, so a passive watch sees beats,
