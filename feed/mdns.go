@@ -34,8 +34,12 @@ func TXT(name, version string) []string {
 }
 
 func Advertise(name, version string, port int, ifaces []net.Interface) (func(), error) {
+	ips := addrs(ifaces)
+	if len(ips) == 0 {
+		return nil, errors.New("feed: advertise: no network address yet")
+	}
 	instance := Instance(name, port, ifaces)
-	s, err := zeroconf.RegisterProxy(instance, Service, Domain, port, Host(name, port, ifaces), addrs(ifaces), TXT(name, version), ifaces)
+	s, err := zeroconf.RegisterProxy(instance, Service, Domain, port, Host(name, port, ifaces), ips, TXT(name, version), ifaces)
 	if err != nil {
 		return nil, errors.Wrap(err, "feed: advertise")
 	}

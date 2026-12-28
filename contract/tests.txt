@@ -176,6 +176,12 @@ github.com/DEADBA5E/L1NK/export_test
       tracks
 github.com/DEADBA5E/L1NK/feed
   TestMDNS
+    Advertise
+      missing-interface
+      network-comes-up
+      network-joins-vpn
+      network-returns
+      unchanged
     Follow
       gone-peer-dropped
       new-peers

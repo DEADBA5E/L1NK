@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,8 +18,9 @@ import (
 )
 
 const (
-	Auto        = "auto"
-	BrowseEvery = time.Minute
+	AdvertiseEvery = 10 * time.Second
+	Auto           = "auto"
+	BrowseEvery    = time.Minute
 )
 
 var visuals = &url.URL{Host: "deadv1z.com", Scheme: "https"}
@@ -36,9 +38,12 @@ type Watcher struct {
 	Store     *Store
 	Trace     func(string)
 	Version   string
+	addrs     func([]net.Interface) []string
 	following map[string]bool
 	giveUp    time.Duration
 	mu        sync.Mutex
+	register  func(name, version string, port int, ifaces []net.Interface) (func(), error)
+	retry     time.Duration
 }
 
 func NewWatcher(name string, device byte, trace func(string)) *Watcher {
@@ -67,7 +72,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 	if len(ports) == 0 && w.Join != nil {
 		ports = []int{l1nk.BeatPort}
 	}
-	errs := make(chan error, 5)
+	errs := make(chan error, 6)
 	go func() { errs <- w.Store.Run(ctx) }()
 	go func() {
 		err := (&l1nk.Monitor{Observer: w.Store}).Listen(ctx, w.Link, ports...)
@@ -114,23 +119,20 @@ func (w *Watcher) Run(ctx context.Context) error {
 	}()
 	port := ln.Addr().(*net.TCPAddr).Port
 	w.trace("watching the link; feed on http://" + ln.Addr().String() + APIPath + "/decks")
-	ifaces := w.ifaces()
 	for _, up := range w.Follow {
 		if up != Auto {
 			w.follow(ctx, up, 0)
 		}
 	}
 	if slices.Contains(w.Follow, Auto) {
-		go w.browse(ctx, ifaces)
+		go w.browse(ctx)
 	}
 	if w.Advertise {
-		stop, err := Advertise(w.Store.Name, w.Version, port, ifaces)
-		if err != nil {
-			w.trace(err.Error())
-		} else {
-			defer stop()
-			w.trace("advertising " + Service + " as " + w.Store.Name + " on port " + strconv.Itoa(port))
-		}
+		workers++
+		go func() {
+			w.advertise(ctx, port)
+			errs <- nil
+		}()
 	}
 	var first error
 	for range workers {
@@ -141,26 +143,70 @@ func (w *Watcher) Run(ctx context.Context) error {
 	return first
 }
 
-func (w *Watcher) ifaces() []net.Interface {
+func (w *Watcher) ifaces() ([]net.Interface, error) {
 	if w.Interface == "" {
-		return nic.Multicast()
+		return nic.Multicast(), nil
 	}
 	iface, err := nic.ByName(w.Interface)
 	if err != nil {
-		w.trace("feed: " + err.Error())
-		return nil
+		return nil, errors.Wrap(err, "feed: interface")
 	}
-	return []net.Interface{*iface}
+	return []net.Interface{*iface}, nil
 }
 
-func (w *Watcher) browse(ctx context.Context, ifaces []net.Interface) {
+func (w *Watcher) advertise(ctx context.Context, port int) {
+	lookup, register := w.addrs, w.register
+	if lookup == nil {
+		lookup = addrs
+	}
+	if register == nil {
+		register = Advertise
+	}
+	var advertised []string
+	stop := func() {}
+	defer func() { stop() }()
+	failed := ""
+	for {
+		ifaces, err := w.ifaces()
+		var ips []string
+		if err == nil {
+			ips = lookup(ifaces)
+			slices.Sort(ips)
+		}
+		if len(advertised) == 0 || !slices.Equal(ips, advertised) {
+			stop()
+			advertised, stop = nil, func() {}
+			if err == nil {
+				var shutdown func()
+				if shutdown, err = register(w.Store.Name, w.Version, port, ifaces); err == nil {
+					advertised, failed, stop = ips, "", shutdown
+					w.trace("advertising " + Service + " as " + w.Store.Name + " on port " + strconv.Itoa(port) + " at " + strings.Join(ips, ", "))
+				}
+			}
+			if err != nil && err.Error() != failed {
+				failed = err.Error()
+				w.trace(failed)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(cmp.Or(w.retry, AdvertiseEvery)):
+		}
+	}
+}
+
+func (w *Watcher) browse(ctx context.Context) {
 	for ctx.Err() == nil {
 		round, cancel := context.WithTimeout(ctx, BrowseEvery)
-		err := Browse(round, ifaces, func(p Peer) {
-			if p.Role == Role && p.Name != w.Store.Name {
-				w.follow(ctx, p.Addr, cmp.Or(w.giveUp, BrowseEvery))
-			}
-		})
+		ifaces, err := w.ifaces()
+		if err == nil {
+			err = Browse(round, ifaces, func(p Peer) {
+				if p.Role == Role && p.Name != w.Store.Name {
+					w.follow(ctx, p.Addr, cmp.Or(w.giveUp, BrowseEvery))
+				}
+			})
+		}
 		<-round.Done()
 		cancel()
 		if err != nil {
