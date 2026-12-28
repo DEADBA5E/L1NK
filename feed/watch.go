@@ -1,4 +1,4 @@
-package nowplaying
+package feed
 
 import (
 	"cmp"
@@ -25,6 +25,7 @@ type Watcher struct {
 	Art       *Art
 	Follow    []string
 	Interface string
+	Join      *l1nk.Config
 	Link      string
 	Ports     []int
 	Resolver  *Resolver
@@ -54,19 +55,42 @@ func (w *Watcher) Run(ctx context.Context) error {
 	defer w.Resolver.Close()
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", w.Addr)
 	if err != nil {
-		return errors.Wrap(err, "nowplaying: listen")
+		return errors.Wrap(err, "feed: listen")
 	}
 	api := &Server{Art: w.Art, Store: w.Store, Upstreams: w.upstreams}
 	srv := &http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second}
-	errs := make(chan error, 4)
+	ports := w.Ports
+	if len(ports) == 0 && w.Join != nil {
+		ports = []int{l1nk.BeatPort}
+	}
+	errs := make(chan error, 5)
 	go func() { errs <- w.Store.Run(ctx) }()
 	go func() {
-		err := (&l1nk.Monitor{Observer: w.Store}).Listen(ctx, w.Link, w.Ports...)
+		err := (&l1nk.Monitor{Observer: w.Store}).Listen(ctx, w.Link, ports...)
 		if err != nil {
 			cancel()
 		}
 		errs <- err
 	}()
+	workers := 4
+	if w.Join != nil {
+		join := *w.Join
+		join.Observer = w.Store
+		if join.Name == "" {
+			join.Name = w.Store.Name
+		}
+		if join.Trace == nil {
+			join.Trace = w.Trace
+		}
+		workers++
+		go func() {
+			err := l1nk.Listen(ctx, join)
+			if err != nil {
+				cancel()
+			}
+			errs <- err
+		}()
+	}
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 			cancel()
@@ -105,7 +129,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 		}
 	}
 	var first error
-	for range 4 {
+	for range workers {
 		if err := <-errs; err != nil && first == nil {
 			first = err
 		}
@@ -119,7 +143,7 @@ func (w *Watcher) ifaces() []net.Interface {
 	}
 	iface, err := net.InterfaceByName(w.Interface)
 	if err != nil {
-		w.trace("nowplaying: " + err.Error())
+		w.trace("feed: " + err.Error())
 		return nil
 	}
 	return []net.Interface{*iface}

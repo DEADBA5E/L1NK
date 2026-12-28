@@ -1,4 +1,4 @@
-package nowplaying_test
+package feed_test
 
 import (
 	"cmp"
@@ -9,7 +9,7 @@ import (
 	"time"
 
 	l1nk "github.com/DEADBA5E/L1NK"
-	"github.com/DEADBA5E/L1NK/nowplaying"
+	"github.com/DEADBA5E/L1NK/feed"
 )
 
 type clock struct {
@@ -41,7 +41,7 @@ func eventually(t *testing.T, cond func() bool) {
 }
 
 func playing(player byte, track uint32, flags ...string) l1nk.PlayerStatus {
-	s := l1nk.PlayerStatus{BPM: 124, Extended: true, Pitch: 1, Play: 3, Player: player, Playing: true, Slot: nowplaying.SlotUSB, Source: player, Track: track}
+	s := l1nk.PlayerStatus{BPM: 124, Extended: true, Pitch: 1, Play: 3, Player: player, Playing: true, Slot: feed.SlotUSB, Source: player, Track: track}
 	for _, f := range flags {
 		switch f {
 		case "master":
@@ -66,7 +66,7 @@ func TestStore(t *testing.T) {
 	t.Run("Focus", func(t *testing.T) {
 		for _, tc := range []struct {
 			beats   []byte
-			mixer   nowplaying.Mixer
+			mixer   feed.Mixer
 			name    string
 			onAir   []byte
 			source  string
@@ -74,19 +74,19 @@ func TestStore(t *testing.T) {
 			steps   []l1nk.PlayerStatus
 			want    byte
 		}{
-			{name: "none", source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "paused"), playing(2, 6, "paused")}},
-			{name: "only-playing", onAir: []byte{2}, source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "paused"), playing(2, 6)}, want: 2},
-			{name: "latest-start", onAir: []byte{1, 2}, source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5), playing(2, 6)}, want: 2},
-			{name: "master-wins", onAir: []byte{1, 2}, source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "master"), playing(2, 6)}, want: 1},
-			{name: "on-air-flag", onAir: []byte{2}, source: nowplaying.FlagSource, steps: []l1nk.PlayerStatus{playing(1, 5, "master"), playing(2, 6, "on-air")}, want: 2},
-			{name: "flag-needs-play", source: nowplaying.FlagSource, steps: []l1nk.PlayerStatus{playing(1, 5, "on-air", "paused"), playing(2, 6)}},
-			{beats: []byte{2}, name: "beats-only", onAir: []byte{2}, source: nowplaying.FlagSource, sources: map[byte]string{2: nowplaying.Inferred}, steps: []l1nk.PlayerStatus{playing(1, 5, "on-air", "paused")}, want: 2},
-			{name: "no-track", source: nowplaying.Inferred, steps: []l1nk.PlayerStatus{playing(1, 0)}},
-			{mixer: mixer{1: 0.25, 2: 0.75}, name: "mixer", onAir: []byte{1, 2}, source: nowplaying.MixerSource, steps: []l1nk.PlayerStatus{playing(1, 5, "master"), playing(2, 6, "paused")}, want: 2},
+			{name: "none", source: feed.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "paused"), playing(2, 6, "paused")}},
+			{name: "only-playing", onAir: []byte{2}, source: feed.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "paused"), playing(2, 6)}, want: 2},
+			{name: "latest-start", onAir: []byte{1, 2}, source: feed.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5), playing(2, 6)}, want: 2},
+			{name: "master-wins", onAir: []byte{1, 2}, source: feed.Inferred, steps: []l1nk.PlayerStatus{playing(1, 5, "master"), playing(2, 6)}, want: 1},
+			{name: "on-air-flag", onAir: []byte{2}, source: feed.FlagSource, steps: []l1nk.PlayerStatus{playing(1, 5, "master"), playing(2, 6, "on-air")}, want: 2},
+			{name: "flag-needs-play", source: feed.FlagSource, steps: []l1nk.PlayerStatus{playing(1, 5, "on-air", "paused"), playing(2, 6)}},
+			{beats: []byte{2}, name: "beats-only", onAir: []byte{2}, source: feed.FlagSource, sources: map[byte]string{2: feed.Inferred}, steps: []l1nk.PlayerStatus{playing(1, 5, "on-air", "paused")}, want: 2},
+			{name: "no-track", source: feed.Inferred, steps: []l1nk.PlayerStatus{playing(1, 0)}},
+			{mixer: mixer{1: 0.25, 2: 0.75}, name: "mixer", onAir: []byte{1, 2}, source: feed.MixerSource, steps: []l1nk.PlayerStatus{playing(1, 5, "master"), playing(2, 6, "paused")}, want: 2},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				c := &clock{now: time.Unix(1000, 0)}
-				s := &nowplaying.Store{Clock: c.Now, Mixer: tc.mixer}
+				s := &feed.Store{Clock: c.Now, Mixer: tc.mixer}
 				for _, st := range tc.steps {
 					s.Status(st)
 					c.Add(time.Second)
@@ -115,7 +115,7 @@ func TestStore(t *testing.T) {
 	})
 	t.Run("Events", func(t *testing.T) {
 		c := &clock{now: time.Unix(1000, 0)}
-		s := &nowplaying.Store{Clock: c.Now, Name: "duo"}
+		s := &feed.Store{Clock: c.Now, Name: "duo"}
 		snap, events, cancel := s.Subscribe()
 		defer cancel()
 		if len(snap.Decks) != 0 || snap.Name != "duo" {
@@ -124,13 +124,13 @@ func TestStore(t *testing.T) {
 		s.Device(l1nk.Device{Address: netip.MustParseAddr("192.0.2.1"), Kind: l1nk.Player, Model: "CDJ-3000", Number: 1})
 		s.Status(playing(1, 5))
 		s.Status(playing(1, 5))
-		want := []string{nowplaying.EventDeck, nowplaying.EventFocus}
+		want := []string{feed.EventDeck, feed.EventFocus}
 		for _, typ := range want {
 			e := <-events
 			if e.Type != typ {
 				t.Fatalf("event %+v, want %s", e, typ)
 			}
-			if typ == nowplaying.EventDeck && (e.Deck.Model != "CDJ-3000" || e.Deck.Address != "192.0.2.1" || e.Deck.BPM != 125.24 || !e.Deck.Playing) {
+			if typ == feed.EventDeck && (e.Deck.Model != "CDJ-3000" || e.Deck.Address != "192.0.2.1" || e.Deck.BPM != 125.24 || !e.Deck.Playing) {
 				t.Fatalf("deck %+v", e.Deck)
 			}
 		}
@@ -141,7 +141,7 @@ func TestStore(t *testing.T) {
 		}
 		c.Add(l1nk.DeviceTimeout)
 		s.Expire()
-		if e := <-events; e.Type != nowplaying.EventGone || e.Player != 1 {
+		if e := <-events; e.Type != feed.EventGone || e.Player != 1 {
 			t.Fatalf("event %+v", e)
 		}
 		if d, ok := s.Focus(); ok {
@@ -150,13 +150,13 @@ func TestStore(t *testing.T) {
 	})
 	t.Run("Beats", func(t *testing.T) {
 		c := &clock{now: time.Unix(1000, 0)}
-		s := &nowplaying.Store{Clock: c.Now}
+		s := &feed.Store{Clock: c.Now}
 		s.Beat(l1nk.Beat{BPM: 128, BeatInBar: 2, Model: "CDJ-2000NXS2", Pitch: -2, Player: 3})
 		d, ok := s.Focus()
 		if !ok || d.Player != 3 || !d.Playing || !d.OnAir || d.BPM != 125.44 || d.TrackBPM != 128 || d.BeatInBar != 2 {
 			t.Fatalf("focus %+v %v", d, ok)
 		}
-		c.Add(nowplaying.BeatTimeout)
+		c.Add(feed.BeatTimeout)
 		s.Expire()
 		if d := s.Snapshot().Decks[0]; d.Playing || d.OnAir {
 			t.Fatalf("deck %+v still playing without beats", d)
@@ -164,10 +164,10 @@ func TestStore(t *testing.T) {
 	})
 	t.Run("Resolve", func(t *testing.T) {
 		c := &clock{now: time.Unix(1000, 0)}
-		found := nowplaying.Key{Slot: nowplaying.SlotUSB, Source: 2, Track: 6}
-		missing := nowplaying.Key{Slot: nowplaying.SlotUSB, Source: 3, Track: 7}
-		l := &lookup{tracks: map[nowplaying.Key]nowplaying.Track{found: {Art: "abc", Title: "found"}}}
-		s := &nowplaying.Store{Clock: c.Now, Lookup: l}
+		found := feed.Key{Slot: feed.SlotUSB, Source: 2, Track: 6}
+		missing := feed.Key{Slot: feed.SlotUSB, Source: 3, Track: 7}
+		l := &lookup{tracks: map[feed.Key]feed.Track{found: {Art: "abc", Title: "found"}}}
+		s := &feed.Store{Clock: c.Now, Lookup: l}
 		s.Device(l1nk.Device{Address: netip.MustParseAddr("192.0.2.2"), Number: 2})
 		s.Status(playing(2, 6))
 		s.Status(playing(2, 6))
@@ -186,7 +186,7 @@ func TestStore(t *testing.T) {
 		eventually(t, func() bool { return l.count(missing) == 1 })
 		time.Sleep(5 * time.Millisecond)
 		s.Status(playing(3, 7))
-		c.Add(nowplaying.RetryAfter)
+		c.Add(feed.RetryAfter)
 		eventually(t, func() bool {
 			s.Status(playing(3, 7))
 			return l.count(missing) == 2
@@ -197,11 +197,11 @@ func TestStore(t *testing.T) {
 	})
 	t.Run("Merge", func(t *testing.T) {
 		c := &clock{now: time.Unix(1000, 0)}
-		s := &nowplaying.Store{Clock: c.Now}
+		s := &feed.Store{Clock: c.Now}
 		s.Beat(l1nk.Beat{BPM: 120, Player: 1})
-		s.Merge("duo", []nowplaying.Deck{
-			{OnAir: true, Player: 1, Playing: true, Track: &nowplaying.Track{Title: "remote"}},
-			{Player: 2, Track: &nowplaying.Track{Title: "cued"}},
+		s.Merge("duo", []feed.Deck{
+			{OnAir: true, Player: 1, Playing: true, Track: &feed.Track{Title: "remote"}},
+			{Player: 2, Track: &feed.Track{Title: "cued"}},
 		})
 		snap := s.Snapshot()
 		if len(snap.Decks) != 2 || snap.Decks[0].Origin != "duo" || snap.Decks[0].Track.Title != "remote" || snap.Focus != 1 {
@@ -222,22 +222,22 @@ func TestStore(t *testing.T) {
 }
 
 type lookup struct {
-	calls  map[nowplaying.Key]int
+	calls  map[feed.Key]int
 	mu     sync.Mutex
-	tracks map[nowplaying.Key]nowplaying.Track
+	tracks map[feed.Key]feed.Track
 }
 
-func (l *lookup) count(k nowplaying.Key) int {
+func (l *lookup) count(k feed.Key) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.calls[k]
 }
 
-func (l *lookup) Resolve(_ context.Context, k nowplaying.Key, _ netip.Addr) (nowplaying.Track, error) {
+func (l *lookup) Resolve(_ context.Context, k feed.Key, _ netip.Addr) (feed.Track, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.calls == nil {
-		l.calls = map[nowplaying.Key]int{}
+		l.calls = map[feed.Key]int{}
 	}
 	l.calls[k]++
 	t, ok := l.tracks[k]

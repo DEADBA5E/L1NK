@@ -19,8 +19,8 @@ import (
 	"github.com/DEADBA5E/L1NK/catalog"
 	"github.com/DEADBA5E/L1NK/cdbsource"
 	"github.com/DEADBA5E/L1NK/export"
+	"github.com/DEADBA5E/L1NK/feed"
 	"github.com/DEADBA5E/L1NK/library"
-	"github.com/DEADBA5E/L1NK/nowplaying"
 )
 
 const (
@@ -67,7 +67,7 @@ func (t tool) serve() cli.Command {
 	fl.StringVar(&cfg.Name, "name", "", "NAME|name players show (default: this computer's)")
 	number := fl.Uint("number", 0, "N|device number to use instead of the first free one: 17 or 18, which players\nlist as LINK, then 41 to 44, which they list as WLAN; -mode rekordbox has\nonly 41 to 44")
 	verbose := fl.Bool("v", false, "log every request")
-	watch := fl.String("watch", "", "ADDR|also serve the now-playing feed there, such as :"+strconv.Itoa(nowplaying.DefaultPort)+"; see \"l1nk watch -h\"")
+	watch := fl.String("watch", "", "ADDR|also serve the now-playing feed there, such as :"+strconv.Itoa(feed.DefaultPort)+"; see \"l1nk watch -h\"")
 	waveforms := choose(fl, "waveforms", "auto", "where a rekordbox library's waveforms come from: library, generate (from\nthe audio) or auto (generate what the library lacks)", map[string]library.Waveforms{"auto": library.WaveformsAuto, "generate": library.WaveformsGenerate, "library": library.WaveformsLibrary}, "auto", "generate", "library")
 	return cli.Command{
 		About: `Serve a library to the players on a Pro DJ Link network until stopped. It is only read.
@@ -92,7 +92,7 @@ For an OMNIS-DUO, use -mode rekordbox.`,
 				}
 				cfg.Mode = l1nk.ModeEncrypted
 			}
-			if err := checkNumber(cfg.Mode, *number); err != nil {
+			if err := checkNumber("serve", cfg.Mode, *number); err != nil {
 				return err
 			}
 			cfg.Number = byte(*number)
@@ -115,22 +115,22 @@ For an OMNIS-DUO, use -mode rekordbox.`,
 	}
 }
 
-func checkNumber(mode l1nk.Mode, n uint) error {
+func checkNumber(command string, mode l1nk.Mode, n uint) error {
 	cdj := mode == l1nk.ModeCDJ
 	if n == 0 || cdj && n >= l1nk.FirstCDJ && n <= l1nk.LastCDJ || n >= l1nk.FirstRekordbox && n <= l1nk.LastRekordbox {
 		return nil
 	}
 	if cdj {
-		return cli.UsageError("serve: -number must be %d, %d or %d to %d", l1nk.FirstCDJ, l1nk.LastCDJ, l1nk.FirstRekordbox, l1nk.LastRekordbox)
+		return cli.UsageError("%s: -number must be %d, %d or %d to %d", command, l1nk.FirstCDJ, l1nk.LastCDJ, l1nk.FirstRekordbox, l1nk.LastRekordbox)
 	}
-	return cli.UsageError("serve: -number must be %d to %d", l1nk.FirstRekordbox, l1nk.LastRekordbox)
+	return cli.UsageError("%s: -number must be %d to %d", command, l1nk.FirstRekordbox, l1nk.LastRekordbox)
 }
 
 func serveWatched(ctx context.Context, cfg l1nk.Config, addr string) error {
 	if addr == "" {
 		return stopped(ctx, l1nk.Serve(ctx, cfg))
 	}
-	w := nowplaying.NewWatcher(cfg.Name, 0, cfg.Trace)
+	w := feed.NewWatcher(cfg.Name, 0, cfg.Trace)
 	w.Addr, w.Advertise, w.Interface, w.Ports, w.Version = addr, true, cfg.Interface, []int{l1nk.BeatPort}, version()
 	cfg.Observer = w.Store
 	inner, cancel := context.WithCancel(ctx)

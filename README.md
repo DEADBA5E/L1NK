@@ -19,6 +19,7 @@ l1nk serve /Volumes/USB                          # a USB or SD drive for players
 l1nk serve ~/Library/Pioneer/rekordbox           # the rekordbox collection
 l1nk serve -mode rekordbox -watch :8791 ~/Music  # to an OMNIS-DUO, with a now-playing feed
 l1nk watch -upstream auto                        # what each deck is playing, from every feed
+l1nk watch -link                                 # the same, joined to the link with no library
 ```
 
 Make a `.cdb` library with [deadbea7](https://github.com/DEADBA5E/BEA7): `deadbea7 analyze ~/Music`.

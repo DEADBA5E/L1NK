@@ -1,4 +1,4 @@
-package nowplaying
+package feed
 
 import (
 	"cmp"
@@ -74,7 +74,7 @@ func NFSMount(ctx context.Context, m Media) (fs.FS, io.Closer, error) {
 		port, dir = rekordboxPort, "/"
 	}
 	if dir == "" {
-		return nil, nil, errors.Newf("nowplaying: slot %d has no NFS export", m.Slot)
+		return nil, nil, errors.Newf("feed: slot %d has no NFS export", m.Slot)
 	}
 	server := netip.AddrPortFrom(m.Addr, port)
 	local, err := localAddr(ctx, server)
@@ -92,7 +92,7 @@ func localAddr(ctx context.Context, to netip.AddrPort) (netip.Addr, error) {
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "udp4", to.String())
 	if err != nil {
-		return netip.Addr{}, errors.Wrap(err, "nowplaying: route")
+		return netip.Addr{}, errors.Wrap(err, "feed: route")
 	}
 	defer c.Close()
 	return c.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap(), nil
@@ -123,7 +123,7 @@ func (r *Resolver) Resolve(ctx context.Context, k Key, addr netip.Addr) (Track, 
 	defer cancel()
 	media := Media{Addr: addr, Slot: k.Slot}
 	var fsys fs.FS
-	exportErr := errors.Newf("nowplaying: slot %d has no export", k.Slot)
+	exportErr := errors.Newf("feed: slot %d has no export", k.Slot)
 	if k.Slot == SlotSD || k.Slot == SlotUSB {
 		fsys, exportErr = r.media(ctx, media, k.Source)
 	}
@@ -265,7 +265,7 @@ func (l *loading) current() bool {
 func (l *loading) track(ctx context.Context, id uint32) (Track, error) {
 	select {
 	case <-ctx.Done():
-		return Track{}, errors.Wrap(ctx.Err(), "nowplaying: export still loading")
+		return Track{}, errors.Wrap(ctx.Err(), "feed: export still loading")
 	case <-l.done:
 	}
 	if l.err != nil {
@@ -273,7 +273,7 @@ func (l *loading) track(ctx context.Context, id uint32) (Track, error) {
 	}
 	t, ok := find(l.src, id)
 	if !ok {
-		return Track{}, errors.Newf("nowplaying: track %d is not in the export", id)
+		return Track{}, errors.Newf("feed: track %d is not in the export", id)
 	}
 	return t, nil
 }
@@ -378,7 +378,7 @@ func (r *Resolver) fromDBServer(addr netip.Addr, k Key) (Track, []byte, error) {
 	rmst := dbserver.Rmst(device, menuData, k.Slot, trackTypeAudio)
 	items, err := c.Menu(dbserver.TypeMetadata, rmst, k.Track)
 	if err != nil {
-		return Track{}, nil, errors.Wrap(err, "nowplaying: metadata")
+		return Track{}, nil, errors.Wrap(err, "feed: metadata")
 	}
 	t := Track{Via: "dbserver"}
 	for _, it := range items {
@@ -404,7 +404,7 @@ func (r *Resolver) fromDBServer(addr netip.Addr, k Key) (Track, []byte, error) {
 		}
 	}
 	if t.Title == "" {
-		return Track{}, nil, errors.Newf("nowplaying: no metadata for %s", k)
+		return Track{}, nil, errors.Newf("feed: no metadata for %s", k)
 	}
 	if info, err := c.Menu(dbserver.TypeTrackInfo, rmst, k.Track); err == nil {
 		for _, it := range info {
@@ -475,7 +475,7 @@ func TagArtwork(fsys fs.FS, name string) (art []byte, err error) {
 	defer f.Close()
 	ra, ok := f.(io.ReaderAt)
 	if !ok {
-		return nil, errors.Newf("nowplaying: %s cannot be read at an offset", name)
+		return nil, errors.Newf("feed: %s cannot be read at an offset", name)
 	}
 	info, err := f.Stat()
 	if err != nil {
@@ -487,12 +487,12 @@ func TagArtwork(fsys fs.FS, name string) (art []byte, err error) {
 func tagArtwork(src io.ReaderAt, size int64) (art []byte, err error) {
 	defer func() {
 		if p := recover(); p != nil {
-			art, err = nil, errors.Newf("nowplaying: tag parser panic: %v", p)
+			art, err = nil, errors.Newf("feed: tag parser panic: %v", p)
 		}
 	}()
 	m, err := mtag.OpenSource(src, size, mtag.WithReadOnly(), mtag.WithSkipAttachments())
 	if err != nil {
-		return nil, errors.Wrap(err, "nowplaying: read tags")
+		return nil, errors.Wrap(err, "feed: read tags")
 	}
 	defer m.Close()
 	var best Image
@@ -511,7 +511,7 @@ func tagArtwork(src io.ReaderAt, size int64) (art []byte, err error) {
 		}
 	}
 	if best.Data == nil {
-		return nil, errors.New("nowplaying: no embedded jpeg or png")
+		return nil, errors.New("feed: no embedded jpeg or png")
 	}
 	return best.Data, nil
 }

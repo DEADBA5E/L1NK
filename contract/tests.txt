@@ -37,6 +37,25 @@ github.com/DEADBA5E/L1NK
       wired-full
     SendsFromItsAddress
     WaitsForRekordbox
+  TestHearPlayer
+    Address
+      elsewhere
+      first
+      second
+    Stops
+    Unmatched
+    Waits
+      cdj
+      mixer
+      omnis-duo
+  TestListen
+    Joins
+    Rejects
+      cabinet
+      encrypted
+      interface
+      needs-cabinet
+      unknown-mode
   TestMode
     Check
       CDJ
@@ -155,6 +174,77 @@ github.com/DEADBA5E/L1NK/export_test
       names
       playlists
       tracks
+github.com/DEADBA5E/L1NK/feed
+  TestMDNS
+    Follow
+      gone-peer-dropped
+      new-peers
+      same-address
+    Host
+      name-and-mac
+      no-hostname
+      nothing
+      other-port
+    Instance
+      mac-suffix
+      no-mac
+      other-port
+    Peer
+      ipv4
+      ipv6
+      no-address
+github.com/DEADBA5E/L1NK/feed_test
+  TestArt
+    Store
+      decodes-jpeg-and-png-only
+      evicts-least-recent
+  TestResolver
+    DBServer
+      blob
+      tag
+    Export
+      base
+      medium
+      missing
+      no-art
+      tag
+      untagged
+    Media
+      OneLibrary-only
+      dbserver-until-export-loads
+      swapped-media
+    NFS
+  TestServer
+    API
+      art
+      art-not-forwarded-twice
+      decks
+      events
+      upstream-art
+    Follow
+      merges-upstream-decks
+      reconnects-when-silent
+      skips-own-echo
+      takes-only-upstream-own-decks
+  TestStore
+    Beats
+    Events
+    Focus
+      beats-only
+      flag-needs-play
+      latest-start
+      master-wins
+      mixer
+      no-track
+      none
+      on-air-flag
+      only-playing
+    Merge
+    Resolve
+  TestWatcher
+    Run
+      stops-cleanly-with-subscribers
+      stops-while-waiting-for-a-player
 github.com/DEADBA5E/L1NK/internal/command
   TestOpen
     nothing-there
@@ -185,6 +275,10 @@ github.com/DEADBA5E/L1NK/internal/command
       sync-nothing
       two-sources
       watch-argument
+      watch-link-number
+      watch-link-rekordbox-number
+  TestWatch
+    attached
 github.com/DEADBA5E/L1NK/internal/emu
   TestScreen
     Find
@@ -620,76 +714,6 @@ github.com/DEADBA5E/L1NK/nfs
       remove
       setattr
       write
-github.com/DEADBA5E/L1NK/nowplaying
-  TestMDNS
-    Follow
-      gone-peer-dropped
-      new-peers
-      same-address
-    Host
-      name-and-mac
-      no-hostname
-      nothing
-      other-port
-    Instance
-      mac-suffix
-      no-mac
-      other-port
-    Peer
-      ipv4
-      ipv6
-      no-address
-github.com/DEADBA5E/L1NK/nowplaying_test
-  TestArt
-    Store
-      decodes-jpeg-and-png-only
-      evicts-least-recent
-  TestResolver
-    DBServer
-      blob
-      tag
-    Export
-      base
-      medium
-      missing
-      no-art
-      tag
-      untagged
-    Media
-      OneLibrary-only
-      dbserver-until-export-loads
-      swapped-media
-    NFS
-  TestServer
-    API
-      art
-      art-not-forwarded-twice
-      decks
-      events
-      upstream-art
-    Follow
-      merges-upstream-decks
-      reconnects-when-silent
-      skips-own-echo
-      takes-only-upstream-own-decks
-  TestStore
-    Beats
-    Events
-    Focus
-      beats-only
-      flag-needs-play
-      latest-start
-      master-wins
-      mixer
-      no-track
-      none
-      on-air-flag
-      only-playing
-    Merge
-    Resolve
-  TestWatcher
-    Run
-      stops-cleanly-with-subscribers
 github.com/DEADBA5E/L1NK/oracle_test
   TestDiff
     Records

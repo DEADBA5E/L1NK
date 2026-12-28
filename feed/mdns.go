@@ -1,4 +1,4 @@
-package nowplaying
+package feed
 
 import (
 	"context"
@@ -35,7 +35,7 @@ func Advertise(name, version string, port int, ifaces []net.Interface) (func(), 
 	instance := Instance(name, port, ifaces)
 	s, err := zeroconf.RegisterProxy(instance, Service, Domain, port, Host(name, port, ifaces), addrs(ifaces), TXT(name, version), ifaces)
 	if err != nil {
-		return nil, errors.Wrap(err, "nowplaying: advertise")
+		return nil, errors.Wrap(err, "feed: advertise")
 	}
 	return s.Shutdown, nil
 }
@@ -102,7 +102,7 @@ func Browse(ctx context.Context, ifaces []net.Interface, found func(Peer)) error
 	}
 	r, err := zeroconf.NewResolver(opts...)
 	if err != nil {
-		return errors.Wrap(err, "nowplaying: browse")
+		return errors.Wrap(err, "feed: browse")
 	}
 	entries := make(chan *zeroconf.ServiceEntry)
 	go func() {
@@ -113,7 +113,7 @@ func Browse(ctx context.Context, ifaces []net.Interface, found func(Peer)) error
 		}
 	}()
 	if err := r.Browse(ctx, Service, Domain, entries); err != nil {
-		return errors.Wrap(err, "nowplaying: browse")
+		return errors.Wrap(err, "feed: browse")
 	}
 	<-ctx.Done()
 	return nil

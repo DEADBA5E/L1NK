@@ -66,16 +66,23 @@ without joining the link:
   GET /api/events    the same as server-sent events: snapshot, deck, focus, gone
   GET /art/{hash}    cover art by content hash
 
-Players only send their full status to devices on the link, so this sees beats, tempo and
-the players themselves. For track IDs, on-air and play state, use "l1nk serve -watch", or
-follow one that does with -upstream.
+Players only send their full status to devices on the link, so a passive watch sees beats,
+tempo and the players themselves. Use -link to join the link with no library, which also
+brings track IDs, on-air and play state, or follow a watcher that did with -upstream.
 
   -addr ADDR       address to serve the feed on (default :8791)
   -advertise       advertise the feed over mDNS; -advertise=false turns it off (default true)
+  -attached        stop when standard input closes, for apps that run l1nk themselves
   -device N        player number to ask for track details as (default: the player's own,
                    which CDJ-3000s answer)
-  -interface NAME  network interface to find watchers on (default: all of them)
+  -discovery ADDR  address to listen for players on with -link, such as the network's
+                   broadcast address when rekordbox is running too
+  -interface NAME  network interface for -link and to find watchers on (default: the one
+                   the first player is heard on, and all of them)
+  -link            join the link with no library, so the feed has track IDs, on-air and play state
   -list            list the watchers found over mDNS and exit
+  -mode NAME       how to join with -link: cdj, or rekordbox for an OMNIS-DUO (default cdj)
   -name NAME       name to advertise the feed under (default: this computer's)
+  -number N        device number to use with -link instead of the first free one
   -upstream ADDR   also show the decks another watcher sees, or auto for every watcher
                    found over mDNS; repeatable

@@ -10,10 +10,14 @@ import (
 	"github.com/DEADBA5E/CDB/cli"
 )
 
-type tool struct{ err, out io.Writer }
+type tool struct {
+	err io.Writer
+	in  io.Reader
+	out io.Writer
+}
 
 func New(stdout, stderr io.Writer) cli.Tool {
-	t := tool{err: stderr, out: stdout}
+	t := tool{err: stderr, in: os.Stdin, out: stdout}
 	return cli.Tool{
 		About:    "l1nk connects DJ libraries to Pro DJ Link players such as the CDJ-3000 and OMNIS-DUO.",
 		Commands: []cli.Command{t.serve(), t.sync(), t.watch()},
