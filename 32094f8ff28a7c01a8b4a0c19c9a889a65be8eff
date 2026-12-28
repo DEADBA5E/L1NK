@@ -1,0 +1,18 @@
+{
+  "base": "a4fbf1fbd2f389fbb7108dceab5be88496352889",
+  "commit": "657e12d4c1dba669e43c15e19448b465cc083ff4",
+  "cost_usd": 0.9530668,
+  "findings": [
+    {
+      "file": "feed/store.go",
+      "line": 446,
+      "message": "A partial but successful resolve sets s.failed[k], and Resolve does not cache partial tracks. If the same track is loaded on a second deck, or reloaded after another track, within RetryAfter, d.Track is nil and resolve() skips it, so the deck shows no title, art or cues for up to 15s. By the code's own comment, players from before the CDJ-2000NXS2 never give a whole analysis, so this hits every track on them; before this change such tracks came from the cache. Apply the backoff only to decks that already have the partial track, or reuse the known one, and test it.",
+      "severity": "blocking"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Adds cue points, positions and waveforms to the feed, plus an \"l1nk play\" command that feeds a library without players. It is mostly sound, but tracks with an incomplete analysis can lose their title and art for up to 15 seconds when loaded again.",
+  "tree": "32094f8ff28a7c01a8b4a0c19c9a889a65be8eff",
+  "version": 1
+}
