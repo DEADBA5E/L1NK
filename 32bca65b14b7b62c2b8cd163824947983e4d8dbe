@@ -1,0 +1,30 @@
+{
+  "base": "07913ef8bc4d0c56d8bf65cff597704cc29cb9e3",
+  "commit": "14675f0b94438ce5a87d901e9b7576c1be5242fa",
+  "cost_usd": 0.6352243000000001,
+  "findings": [
+    {
+      "file": "feed/watch.go",
+      "line": 170,
+      "message": "After the first successful register, advertise blocks until shutdown, and Advertise succeeds as soon as any up, non-loopback interface has an address. On a host with docker0 or a VPN such as Tailscale already up, it registers only that address before the real network arrives and never updates it, so peers on the LAN get an unreachable address: the case this commit says it fixes. Re-register when the interface addresses change.",
+      "severity": "blocking"
+    },
+    {
+      "file": "feed/mdns.go",
+      "line": 39,
+      "message": "addrs drops IPv4 link-local addresses, so on a direct player link with only 169.254.x.x (a case find_test.go covers) this returns \"no network address yet\" on every retry and the feed is never advertised, although the network is up. peer() already accepts IPv4 link-local addresses, so filter only IPv6 link-local ones here.",
+      "severity": "advice"
+    },
+    {
+      "file": "internal/nic/nic_android.go",
+      "line": 10,
+      "message": "This file imports \"C\", so it is excluded when cgo is off, the default when cross-compiling, and nic_other.go is excluded on Android. `GOOS=android go build` then fails with undefined All, Addrs and Multicast; add a fallback for `android \u0026\u0026 !cgo` or make nic_other.go's tag `!android || !cgo`.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "The watcher now retries mDNS advertising until an interface has a usable address and re-reads interfaces on each browse round, and interface lookup works inside Android apps through getifaddrs. The retry stops at the first non-loopback address of any kind, so the fix misses hosts that already have a virtual or VPN interface up. I could not read the zeroconf source, and nothing was built or run.",
+  "tree": "32bca65b14b7b62c2b8cd163824947983e4d8dbe",
+  "version": 1
+}
