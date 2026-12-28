@@ -88,6 +88,7 @@ func webFeed(t *testing.T, site string) *httptest.Server {
 
 func testWeb(t *testing.T) {
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "site"})
 		_, _ = io.WriteString(w, r.Host+r.URL.Path+r.Header.Get("Authorization")+r.Header.Get("Cookie"))
 	}))
 	defer site.Close()
@@ -109,6 +110,17 @@ func testWeb(t *testing.T) {
 	}
 	if want := strings.TrimPrefix(site.URL, "http://") + "/play/"; string(b) != want {
 		t.Errorf("web app answered %q, want %q", b, want)
+	}
+	if got := resp.Cookies(); len(got) != 0 {
+		t.Errorf("web app set cookies for localhost: %v", got)
+	}
+	post, err := http.Post(srv.URL+"/play/", "text/plain", strings.NewReader("private"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer post.Body.Close()
+	if post.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("post answered %d, want 405", post.StatusCode)
 	}
 	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
 		t.Errorf("web app is open to other origins: %q", got)

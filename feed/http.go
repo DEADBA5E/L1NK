@@ -50,9 +50,9 @@ func (s *Server) Handler() http.Handler {
 		return api
 	}
 	root := http.NewServeMux()
-	root.Handle(APIPath+"/", api)
-	root.Handle("/art/", api)
-	root.Handle("/", s.web())
+	root.Handle("GET "+APIPath+"/", api)
+	root.Handle("GET /art/", api)
+	root.Handle("GET /", s.web())
 	return root
 }
 
@@ -63,6 +63,10 @@ func (s *Server) web() http.Handler {
 				s.Trace("web " + r.URL.Path + ": " + err.Error())
 			}
 			http.Error(w, "can't reach "+s.Web.Host, http.StatusBadGateway)
+		},
+		ModifyResponse: func(r *http.Response) error {
+			r.Header.Del("Set-Cookie")
+			return nil
 		},
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(s.Web)
