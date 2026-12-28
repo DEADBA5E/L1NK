@@ -1,0 +1,24 @@
+{
+  "base": "07913ef8bc4d0c56d8bf65cff597704cc29cb9e3",
+  "commit": "cda9fe8dc88e8f867507945488efb962aa3ecde8",
+  "cost_usd": 0.693027,
+  "findings": [
+    {
+      "file": "feed/watch.go",
+      "line": 146,
+      "message": "Run calls ifaces() once, so on Android the multicast list is fixed at startup. If Wi-Fi is not up yet it is empty, and Advertise and every later browse round fall back to zeroconf's own interface lookup, which Android blocks. The link still joins once Wi-Fi arrives, but the feed is never advertised and `-upstream auto` finds nothing until restart. Call w.ifaces() inside the browse loop, and retry advertising when no interface is available.",
+      "severity": "advice"
+    },
+    {
+      "file": "internal/nic/nic_android.go",
+      "line": 10,
+      "message": "This file needs cgo, but nic_other.go is excluded for all android builds. With CGO_ENABLED=0, the default when cross-compiling, GOOS=android now fails with undefined All, Addrs and Multicast and no hint that cgo is required. The check workflow has no Android build step either, so a compile error in this file would go unnoticed. Add an Android NDK build or vet step to CI, and either tag the fallback `!android || !cgo` or document the cgo requirement.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Routes interface lookups through a new internal/nic package that uses getifaddrs on Android and package net elsewhere. Behavior on other platforms is unchanged and I found no blocking problems; the Android path was reviewed by reading only, not built or run, and I could not read the zeroconf source.",
+  "tree": "ac9995f5d5e2fe0b1f369ff679a42e0697406a0b",
+  "version": 1
+}
