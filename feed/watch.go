@@ -1,4 +1,4 @@
-package nowplaying
+package feed
 
 import (
 	"cmp"
@@ -55,7 +55,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 	defer w.Resolver.Close()
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", w.Addr)
 	if err != nil {
-		return errors.Wrap(err, "nowplaying: listen")
+		return errors.Wrap(err, "feed: listen")
 	}
 	api := &Server{Art: w.Art, Store: w.Store, Upstreams: w.upstreams}
 	srv := &http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second}
@@ -143,7 +143,7 @@ func (w *Watcher) ifaces() []net.Interface {
 	}
 	iface, err := net.InterfaceByName(w.Interface)
 	if err != nil {
-		w.trace("nowplaying: " + err.Error())
+		w.trace("feed: " + err.Error())
 		return nil
 	}
 	return []net.Interface{*iface}

@@ -11,14 +11,14 @@ import (
 	"github.com/DEADBA5E/CDB/cli"
 
 	l1nk "github.com/DEADBA5E/L1NK"
-	"github.com/DEADBA5E/L1NK/nowplaying"
+	"github.com/DEADBA5E/L1NK/feed"
 )
 
 const browseTime = 3 * time.Second
 
 func (t tool) watch() cli.Command {
 	fl := cli.NewFlags("watch")
-	addr := fl.String("addr", ":"+strconv.Itoa(nowplaying.DefaultPort), "ADDR|address to serve the feed on")
+	addr := fl.String("addr", ":"+strconv.Itoa(feed.DefaultPort), "ADDR|address to serve the feed on")
 	advertise := fl.Bool("advertise", true, "advertise the feed over mDNS; -advertise=false turns it off")
 	device := fl.Uint("device", 0, "N|player number to ask for track details as (default: the player's own,\nwhich CDJ-3000s answer)")
 	discovery := fl.String("discovery", "", "ADDR|address to listen for players on with -link, such as the network's\nbroadcast address when rekordbox is running too")
@@ -63,7 +63,7 @@ brings track IDs, on-air and play state, or follow a watcher that did with -upst
 			if *name == "" {
 				*name = hostname()
 			}
-			w := nowplaying.NewWatcher(*name, byte(*device), t.log)
+			w := feed.NewWatcher(*name, byte(*device), t.log)
 			w.Addr, w.Advertise, w.Follow, w.Interface, w.Version = *addr, *advertise, follow, *iface, version()
 			if *link {
 				w.Join = &l1nk.Config{DiscoveryAddr: *discovery, Interface: *iface, Mode: mode.value, Name: *name, Number: byte(*number)}
@@ -85,7 +85,7 @@ func (t tool) list(ctx context.Context, name string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, browseTime)
 	defer cancel()
-	return nowplaying.Browse(ctx, ifaces, func(p nowplaying.Peer) {
+	return feed.Browse(ctx, ifaces, func(p feed.Peer) {
 		fmt.Fprintf(t.out, "%s\t%s\trole=%s version=%s api=%s\n", p.Name, p.Addr, p.Role, p.Version, p.API)
 	})
 }

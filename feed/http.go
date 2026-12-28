@@ -1,4 +1,4 @@
-package nowplaying
+package feed
 
 import (
 	"bufio"
@@ -203,7 +203,7 @@ func (f *Follower) stream(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return errors.Newf("nowplaying: upstream %s", resp.Status)
+		return errors.Newf("feed: upstream %s", resp.Status)
 	}
 	if f.Trace != nil {
 		f.Trace("following " + f.Upstream)
@@ -213,7 +213,7 @@ func (f *Follower) stream(ctx context.Context) error {
 		idle.Reset(silence)
 	})
 	if !idle.Stop() && ctx.Err() != nil {
-		return errors.Newf("nowplaying: upstream %s went silent", f.Upstream)
+		return errors.Newf("feed: upstream %s went silent", f.Upstream)
 	}
 	return err
 }

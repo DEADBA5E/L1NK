@@ -1,4 +1,4 @@
-package nowplaying_test
+package feed_test
 
 import (
 	"bufio"
@@ -13,13 +13,13 @@ import (
 	"time"
 
 	l1nk "github.com/DEADBA5E/L1NK"
-	"github.com/DEADBA5E/L1NK/nowplaying"
+	"github.com/DEADBA5E/L1NK/feed"
 )
 
-func feed(t *testing.T, name string, upstreams ...string) (*nowplaying.Store, *nowplaying.Art, *httptest.Server) {
+func newFeed(t *testing.T, name string, upstreams ...string) (*feed.Store, *feed.Art, *httptest.Server) {
 	t.Helper()
-	store, art := &nowplaying.Store{Name: name}, &nowplaying.Art{}
-	api := &nowplaying.Server{Art: art, Store: store}
+	store, art := &feed.Store{Name: name}, &feed.Art{}
+	api := &feed.Server{Art: art, Store: store}
 	if upstreams != nil {
 		api.Upstreams = func() []string { return upstreams }
 	}
@@ -73,10 +73,10 @@ func TestServer(t *testing.T) {
 }
 
 func testDecks(t *testing.T) {
-	store, _, srv := feed(t, "duo")
+	store, _, srv := newFeed(t, "duo")
 	store.Status(playing(1, 5, "master"))
 	resp, b := get(t, srv.URL+"/api/decks")
-	var snap nowplaying.Snapshot
+	var snap feed.Snapshot
 	if err := json.Unmarshal(b, &snap); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func testDecks(t *testing.T) {
 }
 
 func testEvents(t *testing.T) {
-	store, _, srv := feed(t, "duo")
+	store, _, srv := newFeed(t, "duo")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/events", nil)
@@ -117,23 +117,23 @@ func testEvents(t *testing.T) {
 			}
 		}
 	}
-	if typ, data := next(); typ != nowplaying.EventSnapshot || !strings.Contains(data, `"decks":[]`) {
+	if typ, data := next(); typ != feed.EventSnapshot || !strings.Contains(data, `"decks":[]`) {
 		t.Fatalf("first event %s %s", typ, data)
 	}
 	store.Status(playing(2, 6))
 	typ, data := next()
-	var e nowplaying.Event
-	if err := json.Unmarshal([]byte(data), &e); err != nil || typ != nowplaying.EventDeck || e.Deck.Player != 2 || e.Deck.TrackID != 6 {
+	var e feed.Event
+	if err := json.Unmarshal([]byte(data), &e); err != nil || typ != feed.EventDeck || e.Deck.Player != 2 || e.Deck.TrackID != 6 {
 		t.Fatalf("event %s %s", typ, data)
 	}
-	if typ, _ := next(); typ != nowplaying.EventFocus {
+	if typ, _ := next(); typ != feed.EventFocus {
 		t.Fatalf("event %s", typ)
 	}
 }
 
 func testServeArt(t *testing.T) {
-	_, art, srv := feed(t, "duo")
-	img, _ := nowplaying.Decode(pngImage(t, 8, 8))
+	_, art, srv := newFeed(t, "duo")
+	img, _ := feed.Decode(pngImage(t, 8, 8))
 	hash := art.Put(img)
 	resp, b := get(t, srv.URL+"/art/"+hash)
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/png" || string(b) != string(img.Data) || !strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
@@ -145,10 +145,10 @@ func testServeArt(t *testing.T) {
 }
 
 func testUpstreamArt(t *testing.T) {
-	_, upArt, up := feed(t, "duo")
-	img, _ := nowplaying.Decode(pngImage(t, 9, 9))
+	_, upArt, up := newFeed(t, "duo")
+	img, _ := feed.Decode(pngImage(t, 9, 9))
 	hash := upArt.Put(img)
-	_, art, srv := feed(t, "mac", strings.TrimPrefix(up.URL, "http://"))
+	_, art, srv := newFeed(t, "mac", strings.TrimPrefix(up.URL, "http://"))
 	resp, b := get(t, srv.URL+"/art/"+hash)
 	if resp.StatusCode != http.StatusOK || string(b) != string(img.Data) {
 		t.Fatalf("art %d", resp.StatusCode)
@@ -159,13 +159,13 @@ func testUpstreamArt(t *testing.T) {
 }
 
 func testFollow(t *testing.T) {
-	duo, _, up := feed(t, "duo")
+	duo, _, up := newFeed(t, "duo")
 	duo.Device(l1nk.Device{Address: loopback, Model: "OMNIS-DUO", Number: 11})
 	duo.Status(playing(11, 5, "on-air"))
-	mac := &nowplaying.Store{Name: "mac"}
+	mac := &feed.Store{Name: "mac"}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- (&nowplaying.Follower{Store: mac, Upstream: up.URL}).Run(ctx) }()
+	go func() { done <- (&feed.Follower{Store: mac, Upstream: up.URL}).Run(ctx) }()
 	eventually(t, func() bool { _, ok := mac.Focus(); return ok })
 	d, _ := mac.Focus()
 	if d.Player != 11 || d.Origin != "duo" || d.Model != "OMNIS-DUO" || !d.OnAir {
@@ -183,9 +183,9 @@ func testFollow(t *testing.T) {
 }
 
 func testEcho(t *testing.T) {
-	s := &nowplaying.Store{Name: "mac"}
-	s.Merge("duo", []nowplaying.Deck{{Origin: "mac", Player: 1}, {Origin: "duo", Player: 2}})
-	s.MergeDeck("duo", nowplaying.Deck{Origin: "mac", Player: 3})
+	s := &feed.Store{Name: "mac"}
+	s.Merge("duo", []feed.Deck{{Origin: "mac", Player: 1}, {Origin: "duo", Player: 2}})
+	s.MergeDeck("duo", feed.Deck{Origin: "mac", Player: 3})
 	if snap := s.Snapshot(); len(snap.Decks) != 1 || snap.Decks[0].Player != 2 {
 		t.Fatalf("decks %+v", snap.Decks)
 	}
@@ -201,11 +201,11 @@ func testSilent(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer srv.Close()
-	s := &nowplaying.Store{Name: "mac"}
+	s := &feed.Store{Name: "mac"}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- (&nowplaying.Follower{Retry: time.Millisecond, Silence: 20 * time.Millisecond, Store: s, Upstream: srv.URL}).Run(ctx)
+		done <- (&feed.Follower{Retry: time.Millisecond, Silence: 20 * time.Millisecond, Store: s, Upstream: srv.URL}).Run(ctx)
 	}()
 	for range 2 {
 		select {
@@ -230,7 +230,7 @@ func testArtLoop(t *testing.T) {
 		http.NotFound(w, r)
 	}))
 	defer loop.Close()
-	_, _, srv := feed(t, "mac", loop.URL)
+	_, _, srv := newFeed(t, "mac", loop.URL)
 	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/art/abc", nil)
 	req.Header.Set("X-L1NK-Forwarded", "1")
 	resp, err := http.DefaultClient.Do(req)
@@ -244,13 +244,13 @@ func testArtLoop(t *testing.T) {
 }
 
 func testRelayed(t *testing.T) {
-	b, _, up := feed(t, "b")
-	b.Merge("a", []nowplaying.Deck{{Origin: "a", Player: 1, Playing: true}})
+	b, _, up := newFeed(t, "b")
+	b.Merge("a", []feed.Deck{{Origin: "a", Player: 1, Playing: true}})
 	b.Status(playing(2, 6))
-	c := &nowplaying.Store{Name: "c"}
+	c := &feed.Store{Name: "c"}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- (&nowplaying.Follower{Store: c, Upstream: up.URL}).Run(ctx) }()
+	go func() { done <- (&feed.Follower{Store: c, Upstream: up.URL}).Run(ctx) }()
 	eventually(t, func() bool { return len(c.Snapshot().Decks) > 0 })
 	b.Status(playing(3, 7))
 	eventually(t, func() bool { return len(c.Snapshot().Decks) == 2 })

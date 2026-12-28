@@ -1,4 +1,4 @@
-package nowplaying_test
+package feed_test
 
 import (
 	"bufio"
@@ -9,7 +9,7 @@ import (
 	"time"
 
 	l1nk "github.com/DEADBA5E/L1NK"
-	"github.com/DEADBA5E/L1NK/nowplaying"
+	"github.com/DEADBA5E/L1NK/feed"
 )
 
 func TestWatcher(t *testing.T) {
@@ -25,7 +25,7 @@ func TestWatcher(t *testing.T) {
 				}
 				addr := l.Addr().String()
 				_ = l.Close()
-				w := nowplaying.NewWatcher("test", 0, nil)
+				w := feed.NewWatcher("test", 0, nil)
 				w.Addr, w.Link, w.Ports = addr, "127.0.0.1", []int{l1nk.BeatPort}
 				ctx, cancel := context.WithCancel(context.Background())
 				done := make(chan error, 1)

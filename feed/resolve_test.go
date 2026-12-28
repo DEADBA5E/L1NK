@@ -1,4 +1,4 @@
-package nowplaying_test
+package feed_test
 
 import (
 	"archive/tar"
@@ -24,9 +24,9 @@ import (
 
 	"github.com/DEADBA5E/L1NK/dbserver"
 	"github.com/DEADBA5E/L1NK/export"
+	"github.com/DEADBA5E/L1NK/feed"
 	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/nfs"
-	"github.com/DEADBA5E/L1NK/nowplaying"
 )
 
 const getIt = "Contents/mobygratis/catalog/get-it.mp3"
@@ -98,8 +98,8 @@ func exportFS(t *testing.T) fstest.MapFS {
 	}
 }
 
-func mountFS(fsys fs.FS, mounts *int) nowplaying.Mounter {
-	return func(context.Context, nowplaying.Media) (fs.FS, io.Closer, error) {
+func mountFS(fsys fs.FS, mounts *int) feed.Mounter {
+	return func(context.Context, feed.Media) (fs.FS, io.Closer, error) {
 		*mounts++
 		return fsys, nil, nil
 	}
@@ -137,17 +137,17 @@ func TestResolver(t *testing.T) {
 					tc.change(fsys)
 				}
 				var mounts int
-				art := &nowplaying.Art{}
-				r := &nowplaying.Resolver{Art: art, Mount: mountFS(fsys, &mounts), QueryPort: port}
-				if err := r.Warm(context.Background(), nowplaying.Media{Addr: loopback, Slot: nowplaying.SlotSD}); err != nil {
+				art := &feed.Art{}
+				r := &feed.Resolver{Art: art, Mount: mountFS(fsys, &mounts), QueryPort: port}
+				if err := r.Warm(context.Background(), feed.Media{Addr: loopback, Slot: feed.SlotSD}); err != nil {
 					t.Fatal(err)
 				}
-				got, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: tc.track}, loopback)
+				got, err := r.Resolve(context.Background(), feed.Key{Slot: feed.SlotSD, Source: 2, Track: tc.track}, loopback)
 				if (err != nil) != tc.wantErr {
 					t.Fatalf("resolve: %v", err)
 				}
 				if tc.wantErr {
-					if _, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: tc.track}, loopback); err == nil || mounts != 2 {
+					if _, err := r.Resolve(context.Background(), feed.Key{Slot: feed.SlotSD, Source: 2, Track: tc.track}, loopback); err == nil || mounts != 2 {
 						t.Fatalf("missing track again: %v after %d mounts", err, mounts)
 					}
 					return
@@ -160,11 +160,11 @@ func TestResolver(t *testing.T) {
 				}
 				if tc.want != nil {
 					img, ok := art.Get(got.Art)
-					if !ok || !bytes.Equal(img.Data, tc.want) || got.Art != nowplaying.Hash(tc.want) {
+					if !ok || !bytes.Equal(img.Data, tc.want) || got.Art != feed.Hash(tc.want) {
 						t.Fatalf("art %q %v", got.Art, ok)
 					}
 				}
-				again, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: tc.track}, loopback)
+				again, err := r.Resolve(context.Background(), feed.Key{Slot: feed.SlotSD, Source: 2, Track: tc.track}, loopback)
 				if err != nil || again != got || mounts != 2 {
 					t.Fatalf("cached %+v %v after %d mounts", again, err, mounts)
 				}
@@ -190,11 +190,11 @@ func TestResolver(t *testing.T) {
 				var mounts int
 				mount := mountFS(files, &mounts)
 				if !tc.mount {
-					mount = func(context.Context, nowplaying.Media) (fs.FS, io.Closer, error) { return nil, nil, fs.ErrNotExist }
+					mount = func(context.Context, feed.Media) (fs.FS, io.Closer, error) { return nil, nil, fs.ErrNotExist }
 				}
-				art := &nowplaying.Art{}
-				r := &nowplaying.Resolver{Art: art, Mount: mount, QueryPort: port}
-				got, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotRekordbox, Source: 0x11, Track: 1}, loopback)
+				art := &feed.Art{}
+				r := &feed.Resolver{Art: art, Mount: mount, QueryPort: port}
+				got, err := r.Resolve(context.Background(), feed.Key{Slot: feed.SlotRekordbox, Source: 0x11, Track: 1}, loopback)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -220,16 +220,16 @@ func TestResolver(t *testing.T) {
 				files[getIt] = &fstest.MapFile{Data: tagged(apic(3, cover))}
 				fsys := &slowFS{FS: files, release: make(chan struct{})}
 				var mounts int
-				r := &nowplaying.Resolver{Art: &nowplaying.Art{}, Mount: mountFS(fsys, &mounts), QueryPort: port}
-				got, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: 1}, loopback)
+				r := &feed.Resolver{Art: &feed.Art{}, Mount: mountFS(fsys, &mounts), QueryPort: port}
+				got, err := r.Resolve(context.Background(), feed.Key{Slot: feed.SlotSD, Source: 2, Track: 1}, loopback)
 				if err != nil || got.Via != "dbserver" || got.Title != "get it" || got.ArtFrom != "tag" {
 					t.Fatalf("track %+v %v", got, err)
 				}
 				close(fsys.release)
-				if err := r.Warm(context.Background(), nowplaying.Media{Addr: loopback, Slot: nowplaying.SlotSD}); err != nil {
+				if err := r.Warm(context.Background(), feed.Media{Addr: loopback, Slot: feed.SlotSD}); err != nil {
 					t.Fatal(err)
 				}
-				got, err = r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: 2}, loopback)
+				got, err = r.Resolve(context.Background(), feed.Key{Slot: feed.SlotSD, Source: 2, Track: 2}, loopback)
 				if err != nil || got.Via != "export" || got.Title != "new key" || mounts != 2 {
 					t.Fatalf("track %+v after %d mounts", got, mounts)
 				}
@@ -250,11 +250,11 @@ func TestResolver(t *testing.T) {
 				}
 				tracks, _ := src.Tracks()
 				var mounts int
-				r := &nowplaying.Resolver{Mount: mountFS(os.DirFS(drive), &mounts), QueryPort: port}
-				if err := r.Warm(t.Context(), nowplaying.Media{Addr: loopback, Slot: nowplaying.SlotUSB}); err != nil {
+				r := &feed.Resolver{Mount: mountFS(os.DirFS(drive), &mounts), QueryPort: port}
+				if err := r.Warm(t.Context(), feed.Media{Addr: loopback, Slot: feed.SlotUSB}); err != nil {
 					t.Fatal(err)
 				}
-				got, err := r.Resolve(t.Context(), nowplaying.Key{Slot: nowplaying.SlotUSB, Source: 2, Track: tracks[0].ID}, loopback)
+				got, err := r.Resolve(t.Context(), feed.Key{Slot: feed.SlotUSB, Source: 2, Track: tracks[0].ID}, loopback)
 				if err != nil || got.Via != "export" || got.Title != tracks[0].Title {
 					t.Fatalf("track %+v %v", got, err)
 				}
@@ -263,25 +263,25 @@ func TestResolver(t *testing.T) {
 				fsys := exportFS(t)
 				fsys[getIt] = &fstest.MapFile{Data: tagged(apic(3, cover))}
 				var mounts int
-				r := &nowplaying.Resolver{Art: &nowplaying.Art{}, Mount: mountFS(fsys, &mounts), QueryPort: port}
-				media := nowplaying.Media{Addr: loopback, Slot: nowplaying.SlotSD}
-				key := nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: 1}
+				r := &feed.Resolver{Art: &feed.Art{}, Mount: mountFS(fsys, &mounts), QueryPort: port}
+				media := feed.Media{Addr: loopback, Slot: feed.SlotSD}
+				key := feed.Key{Slot: feed.SlotSD, Source: 2, Track: 1}
 				if err := r.Warm(context.Background(), media); err != nil {
 					t.Fatal(err)
 				}
-				if got, err := r.Resolve(context.Background(), key, loopback); err != nil || got.Via != "export" || got.Art != nowplaying.Hash(cover) {
+				if got, err := r.Resolve(context.Background(), key, loopback); err != nil || got.Via != "export" || got.Art != feed.Hash(cover) {
 					t.Fatalf("track %+v %v", got, err)
 				}
 				fsys[export.Database].ModTime = time.Unix(1, 0)
 				fsys[getIt] = &fstest.MapFile{Data: tagged(apic(3, back))}
 				got, err := r.Resolve(context.Background(), key, loopback)
-				if err != nil || got.Via != "dbserver" || got.Art != nowplaying.Hash(back) {
+				if err != nil || got.Via != "dbserver" || got.Art != feed.Hash(back) {
 					t.Fatalf("track %+v %v after the media changed", got, err)
 				}
 				if err := r.Warm(context.Background(), media); err != nil {
 					t.Fatal(err)
 				}
-				if got, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotSD, Source: 2, Track: 2}, loopback); err != nil || got.Via != "export" {
+				if got, err := r.Resolve(context.Background(), feed.Key{Slot: feed.SlotSD, Source: 2, Track: 2}, loopback); err != nil || got.Via != "export" {
 					t.Fatalf("track %+v %v from the reloaded export", got, err)
 				}
 			}},
@@ -305,19 +305,19 @@ func TestResolver(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		r := &nowplaying.Resolver{Art: &nowplaying.Art{}, Mount: func(_ context.Context, m nowplaying.Media) (fs.FS, io.Closer, error) {
+		r := &feed.Resolver{Art: &feed.Art{}, Mount: func(_ context.Context, m feed.Media) (fs.FS, io.Closer, error) {
 			c, err := nfs.Dial(loopback, netip.AddrPortFrom(m.Addr, uint16(server.PortmapPort)), "/")
 			return c, c, err
 		}}
 		t.Cleanup(func() { _ = r.Close() })
-		if err := r.Warm(context.Background(), nowplaying.Media{Addr: loopback, Slot: nowplaying.SlotUSB}); err != nil {
+		if err := r.Warm(context.Background(), feed.Media{Addr: loopback, Slot: feed.SlotUSB}); err != nil {
 			t.Fatal(err)
 		}
-		got, err := r.Resolve(context.Background(), nowplaying.Key{Slot: nowplaying.SlotUSB, Source: 1, Track: 1}, loopback)
+		got, err := r.Resolve(context.Background(), feed.Key{Slot: feed.SlotUSB, Source: 1, Track: 1}, loopback)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Title != "get it" || got.Via != "export" || got.ArtFrom != "tag" || got.Art != nowplaying.Hash(cover) {
+		if got.Title != "get it" || got.Via != "export" || got.ArtFrom != "tag" || got.Art != feed.Hash(cover) {
 			t.Fatalf("track %+v", got)
 		}
 	})
@@ -369,10 +369,10 @@ func TestArt(t *testing.T) {
 }
 
 func testEvict(t *testing.T) {
-	a := &nowplaying.Art{Limit: 2}
+	a := &feed.Art{Limit: 2}
 	var hashes []string
 	for size := 1; size <= 3; size++ {
-		img, _ := nowplaying.Decode(pngImage(t, size, size))
+		img, _ := feed.Decode(pngImage(t, size, size))
 		hashes = append(hashes, a.Put(img))
 		if size == 2 {
 			if _, ok := a.Get(hashes[0]); !ok {
@@ -389,10 +389,10 @@ func testEvict(t *testing.T) {
 }
 
 func testDecode(t *testing.T) {
-	if img, ok := nowplaying.Decode(pngImage(t, 4, 3)); !ok || img.Type != "image/png" || img.Width != 4 || img.Height != 3 {
+	if img, ok := feed.Decode(pngImage(t, 4, 3)); !ok || img.Type != "image/png" || img.Width != 4 || img.Height != 3 {
 		t.Fatalf("png %+v", img)
 	}
-	if _, ok := nowplaying.Decode([]byte("GIF89a")); ok {
+	if _, ok := feed.Decode([]byte("GIF89a")); ok {
 		t.Fatal("decoded a gif")
 	}
 }

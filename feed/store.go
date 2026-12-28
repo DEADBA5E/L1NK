@@ -1,4 +1,4 @@
-package nowplaying
+package feed
 
 import (
 	"cmp"
@@ -399,7 +399,7 @@ func (s *Store) resolve() {
 		if !ok {
 			s.failed[k] = now
 			if s.Trace != nil {
-				s.Trace("nowplaying: " + k.String() + ": no address for player " + strconv.Itoa(int(k.Source)))
+				s.Trace("feed: " + k.String() + ": no address for player " + strconv.Itoa(int(k.Source)))
 			}
 			continue
 		}
@@ -416,7 +416,7 @@ func (s *Store) resolve() {
 			if err != nil {
 				s.failed[k] = s.now()
 				if s.Trace != nil {
-					s.Trace("nowplaying: " + k.String() + ": " + err.Error())
+					s.Trace("feed: " + k.String() + ": " + err.Error())
 				}
 				return
 			}

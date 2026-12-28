@@ -19,8 +19,8 @@ import (
 	"github.com/DEADBA5E/L1NK/catalog"
 	"github.com/DEADBA5E/L1NK/cdbsource"
 	"github.com/DEADBA5E/L1NK/export"
+	"github.com/DEADBA5E/L1NK/feed"
 	"github.com/DEADBA5E/L1NK/library"
-	"github.com/DEADBA5E/L1NK/nowplaying"
 )
 
 const (
@@ -67,7 +67,7 @@ func (t tool) serve() cli.Command {
 	fl.StringVar(&cfg.Name, "name", "", "NAME|name players show (default: this computer's)")
 	number := fl.Uint("number", 0, "N|device number to use instead of the first free one: 17 or 18, which players\nlist as LINK, then 41 to 44, which they list as WLAN; -mode rekordbox has\nonly 41 to 44")
 	verbose := fl.Bool("v", false, "log every request")
-	watch := fl.String("watch", "", "ADDR|also serve the now-playing feed there, such as :"+strconv.Itoa(nowplaying.DefaultPort)+"; see \"l1nk watch -h\"")
+	watch := fl.String("watch", "", "ADDR|also serve the now-playing feed there, such as :"+strconv.Itoa(feed.DefaultPort)+"; see \"l1nk watch -h\"")
 	waveforms := choose(fl, "waveforms", "auto", "where a rekordbox library's waveforms come from: library, generate (from\nthe audio) or auto (generate what the library lacks)", map[string]library.Waveforms{"auto": library.WaveformsAuto, "generate": library.WaveformsGenerate, "library": library.WaveformsLibrary}, "auto", "generate", "library")
 	return cli.Command{
 		About: `Serve a library to the players on a Pro DJ Link network until stopped. It is only read.
@@ -130,7 +130,7 @@ func serveWatched(ctx context.Context, cfg l1nk.Config, addr string) error {
 	if addr == "" {
 		return stopped(ctx, l1nk.Serve(ctx, cfg))
 	}
-	w := nowplaying.NewWatcher(cfg.Name, 0, cfg.Trace)
+	w := feed.NewWatcher(cfg.Name, 0, cfg.Trace)
 	w.Addr, w.Advertise, w.Interface, w.Ports, w.Version = addr, true, cfg.Interface, []int{l1nk.BeatPort}, version()
 	cfg.Observer = w.Store
 	inner, cancel := context.WithCancel(ctx)

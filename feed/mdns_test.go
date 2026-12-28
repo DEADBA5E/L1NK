@@ -1,4 +1,4 @@
-package nowplaying
+package feed
 
 import (
 	"context"
