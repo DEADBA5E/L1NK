@@ -37,6 +37,14 @@ github.com/DEADBA5E/L1NK
       wired-full
     SendsFromItsAddress
     WaitsForRekordbox
+  TestListen
+    Joins
+    Rejects
+      cabinet
+      encrypted
+      interface
+      needs-cabinet
+      unknown-mode
   TestMode
     Check
       CDJ
@@ -185,6 +193,9 @@ github.com/DEADBA5E/L1NK/internal/command
       sync-nothing
       two-sources
       watch-argument
+      watch-link-interface
+      watch-link-number
+      watch-link-rekordbox-number
 github.com/DEADBA5E/L1NK/internal/emu
   TestScreen
     Find

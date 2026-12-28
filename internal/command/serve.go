@@ -92,7 +92,7 @@ For an OMNIS-DUO, use -mode rekordbox.`,
 				}
 				cfg.Mode = l1nk.ModeEncrypted
 			}
-			if err := checkNumber(cfg.Mode, *number); err != nil {
+			if err := checkNumber("serve", cfg.Mode, *number); err != nil {
 				return err
 			}
 			cfg.Number = byte(*number)
@@ -115,15 +115,15 @@ For an OMNIS-DUO, use -mode rekordbox.`,
 	}
 }
 
-func checkNumber(mode l1nk.Mode, n uint) error {
+func checkNumber(command string, mode l1nk.Mode, n uint) error {
 	cdj := mode == l1nk.ModeCDJ
 	if n == 0 || cdj && n >= l1nk.FirstCDJ && n <= l1nk.LastCDJ || n >= l1nk.FirstRekordbox && n <= l1nk.LastRekordbox {
 		return nil
 	}
 	if cdj {
-		return cli.UsageError("serve: -number must be %d, %d or %d to %d", l1nk.FirstCDJ, l1nk.LastCDJ, l1nk.FirstRekordbox, l1nk.LastRekordbox)
+		return cli.UsageError("%s: -number must be %d, %d or %d to %d", command, l1nk.FirstCDJ, l1nk.LastCDJ, l1nk.FirstRekordbox, l1nk.LastRekordbox)
 	}
-	return cli.UsageError("serve: -number must be %d to %d", l1nk.FirstRekordbox, l1nk.LastRekordbox)
+	return cli.UsageError("%s: -number must be %d to %d", command, l1nk.FirstRekordbox, l1nk.LastRekordbox)
 }
 
 func serveWatched(ctx context.Context, cfg l1nk.Config, addr string) error {

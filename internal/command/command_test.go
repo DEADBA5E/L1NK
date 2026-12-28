@@ -35,6 +35,9 @@ func TestUsage(t *testing.T) {
 			{args: []string{"sync"}, name: "sync-nothing", want: "want PROVIDER:PLAYLIST..."},
 			{args: []string{"sync", "tidal"}, name: "sync-no-playlist", want: `"tidal" is not PROVIDER:PLAYLIST`},
 			{args: []string{"watch", "a"}, name: "watch-argument", want: `unexpected argument "a"`},
+			{args: []string{"watch", "-link"}, name: "watch-link-interface", want: "-link needs -interface"},
+			{args: []string{"watch", "-link", "-interface", "en0", "-number", "19"}, name: "watch-link-number", want: "17, 18 or 41 to 44"},
+			{args: []string{"watch", "-link", "-interface", "en0", "-mode", "rekordbox", "-number", "17"}, name: "watch-link-rekordbox-number", want: "-number must be 41 to 44"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				var stdout, stderr bytes.Buffer
