@@ -1,0 +1,24 @@
+{
+  "base": "07913ef8bc4d0c56d8bf65cff597704cc29cb9e3",
+  "commit": "4886026cc19e925b976aa5da6b12f328f3cbb885",
+  "cost_usd": 0.6270422,
+  "findings": [
+    {
+      "file": "feed/watch.go",
+      "line": 176,
+      "message": "Only the IP list is compared, not the interfaces the mDNS sockets joined. If an interface is removed and recreated between polls with the same address (a USB Ethernet adapter replugged, same DHCP lease), its multicast membership can be lost while ips still equals advertised, so the feed is never re-registered. Include interface index and name in the comparison.",
+      "severity": "advice"
+    },
+    {
+      "file": "feed/mdns.go",
+      "line": 38,
+      "message": "addrs drops IPv4 link-local addresses, so on a player network without DHCP (169.254.x.x, which find_test.go covers) this new check fails on every poll. The watcher never advertises and reports \"no network address yet\" although it has a usable address; peer() already accepts IPv4 link-local. Exclude only IPv6 link-local, or at least make the message accurate.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Watchers now poll their addresses every 10 seconds and re-register the mDNS advertisement when they change, and each browse round looks up the interfaces again. I found nothing blocking by reading the code (tests were not run); two network cases can still leave a feed undiscoverable.",
+  "tree": "bbfb06f5404f69a379c2e5f3c73dde77673d4571",
+  "version": 1
+}
