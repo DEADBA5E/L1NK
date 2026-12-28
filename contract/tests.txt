@@ -62,7 +62,11 @@ github.com/DEADBA5E/L1NK
   TestPlayerInterface
     Reaches
     Stops
-    WaitsForPlayer
+    Unmatched
+    Waits
+      cdj
+      mixer
+      omnis-duo
   TestTurn
     KeepAlive
       forgotten
@@ -237,6 +241,7 @@ github.com/DEADBA5E/L1NK/feed_test
   TestWatcher
     Run
       stops-cleanly-with-subscribers
+      stops-while-waiting-for-a-player
 github.com/DEADBA5E/L1NK/internal/command
   TestOpen
     nothing-there

@@ -20,7 +20,7 @@ func Listen(ctx context.Context, cfg Config) error {
 	}
 	if cfg.Interface == "" {
 		cfg.Trace("waiting for a player")
-		name, err := PlayerInterface(ctx, cfg.DiscoveryAddr)
+		name, err := PlayerInterface(ctx, cfg.DiscoveryAddr, cfg.Trace)
 		if ctx.Err() != nil {
 			return nil
 		}

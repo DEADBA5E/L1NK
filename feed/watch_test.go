@@ -48,6 +48,35 @@ func TestWatcher(t *testing.T) {
 					t.Fatalf("stopping took %v", d)
 				}
 			}},
+			{name: "stops-while-waiting-for-a-player", test: func(t *testing.T) {
+				traces := make(chan string, 64)
+				w := feed.NewWatcher("test", 0, func(event string) { traces <- event })
+				w.Addr, w.Link, w.Join = "127.0.0.1:0", "127.0.0.1", &l1nk.Config{DiscoveryAddr: "127.0.0.1", Mode: l1nk.ModeCDJ}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				done := make(chan error, 1)
+				go func() { done <- w.Run(ctx) }()
+				timeout := time.After(5 * time.Second)
+				for waiting := false; !waiting; {
+					select {
+					case event := <-traces:
+						waiting = event == "waiting for a player"
+					case err := <-done:
+						t.Fatalf("stopped before a player was heard: %v", err)
+					case <-timeout:
+						t.Fatal("never waited for a player")
+					}
+				}
+				cancel()
+				select {
+				case err := <-done:
+					if err != nil {
+						t.Fatal(err)
+					}
+				case <-timeout:
+					t.Fatal("still waiting after it was stopped")
+				}
+			}},
 		} {
 			t.Run(tc.name, func(t *testing.T) { tc.test(t) })
 		}

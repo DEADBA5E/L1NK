@@ -23,23 +23,52 @@ func TestPlayerInterface(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Run("WaitsForPlayer", func(t *testing.T) {
+	quiet := func(string) {}
+	t.Run("Waits", func(t *testing.T) {
+		for _, tc := range []struct {
+			kind   byte
+			name   string
+			number byte
+		}{
+			{kind: 1, name: "cdj", number: 2},
+			{kind: 1, name: "omnis-duo", number: 11},
+			{kind: 2, name: "mixer", number: 33},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				conn := loopback(t, 0)
+				announce(t, conn, ComputerType, FirstCDJ)
+				announce(t, conn, tc.kind, tc.number)
+				asked := 0
+				got, err := playerInterface(t.Context(), conn, func(a netip.Addr) string {
+					asked++
+					return "to-" + a.String()
+				}, quiet)
+				if err != nil || got != "to-127.0.0.1" || asked != 1 {
+					t.Fatalf("interface %q after %d lookups, %v", got, asked, err)
+				}
+			})
+		}
+	})
+	t.Run("Unmatched", func(t *testing.T) {
 		conn := loopback(t, 0)
-		announce(t, conn, ComputerType, FirstCDJ)
-		announce(t, conn, 1, 2)
-		asked := 0
-		got, err := playerInterface(t.Context(), conn, func(a netip.Addr) string {
-			asked++
-			return "to-" + a.String()
-		})
-		if err != nil || got != "to-127.0.0.1" || asked != 1 {
-			t.Fatalf("interface %q after %d lookups, %v", got, asked, err)
+		for range 3 {
+			announce(t, conn, 1, 2)
+		}
+		traces, asked := 0, 0
+		got, err := playerInterface(t.Context(), conn, func(netip.Addr) string {
+			if asked++; asked == 3 {
+				return "en0"
+			}
+			return ""
+		}, func(string) { traces++ })
+		if err != nil || got != "en0" || traces != 1 {
+			t.Fatalf("interface %q with %d traces, %v", got, traces, err)
 		}
 	})
 	t.Run("Stops", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 		defer cancel()
-		if got, err := playerInterface(ctx, loopback(t, 0), interfaceTo); err == nil {
+		if got, err := playerInterface(ctx, loopback(t, 0), interfaceTo, quiet); err == nil {
 			t.Fatalf("interface %q with no players", got)
 		}
 	})

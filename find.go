@@ -9,8 +9,8 @@ import (
 	"github.com/cockroachdb/errors"
 )
 
-// ! PlayerInterface waits for a player to announce itself and returns the network interface it is on.
-func PlayerInterface(ctx context.Context, addr string) (string, error) {
+// ! PlayerInterface waits for a player or mixer to announce itself and returns the network interface it is on.
+func PlayerInterface(ctx context.Context, addr string, trace func(event string)) (string, error) {
 	if addr == "" {
 		addr = "0.0.0.0"
 	}
@@ -19,13 +19,14 @@ func PlayerInterface(ctx context.Context, addr string) (string, error) {
 		return "", errors.Wrap(err, "l1nk: discovery port")
 	}
 	defer conn.Close()
-	return playerInterface(ctx, conn.(*net.UDPConn), interfaceTo)
+	return playerInterface(ctx, conn.(*net.UDPConn), interfaceTo, trace)
 }
 
-func playerInterface(ctx context.Context, conn *net.UDPConn, find func(netip.Addr) string) (string, error) {
+func playerInterface(ctx context.Context, conn *net.UDPConn, find func(netip.Addr) string, trace func(event string)) (string, error) {
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	var d Discovery
+	unmatched := map[netip.Addr]bool{}
 	for {
 		dev, err := d.Read(conn)
 		switch {
@@ -33,11 +34,15 @@ func playerInterface(ctx context.Context, conn *net.UDPConn, find func(netip.Add
 			return "", ctx.Err()
 		case errors.Is(err, net.ErrClosed):
 			return "", errors.Wrap(err, "l1nk: discovery")
-		case err != nil || dev.Kind != Player:
+		case err != nil || dev.Kind == Computer:
 			continue
 		}
 		if name := find(dev.Address); name != "" {
 			return name, nil
+		}
+		if !unmatched[dev.Address] {
+			unmatched[dev.Address] = true
+			trace("no interface shares a network with " + dev.Address.String() + "; name one to join it anyway")
 		}
 	}
 }
