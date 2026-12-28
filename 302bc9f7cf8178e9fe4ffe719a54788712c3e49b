@@ -1,0 +1,24 @@
+{
+  "base": "11e2349f16a4b56a8f21c5f40309da1ea5db31ca",
+  "commit": "e2edee16deae8f940cab48b8b327fe9ae49da3b2",
+  "cost_usd": 0.5120013999999999,
+  "findings": [
+    {
+      "file": "feed/http.go",
+      "line": 67,
+      "message": "Redirects from the site pass through with Location unchanged. If deadv1z.com answers the documented /play with an absolute redirect to https://deadv1z.com/play/, as some static hosts do for a missing trailing slash, the browser leaves localhost and the page loses the same-origin feed. I could not check what the live site does. Rewrite same-host Locations in ModifyResponse, or document /play/, and test /play, since the tests only request /play/.",
+      "severity": "advice"
+    },
+    {
+      "file": "feed/http_test.go",
+      "line": 99,
+      "message": "The commit message promises that passwords for other localhost apps are not sent to the site, but testWeb only sends and checks a Cookie. Removing the Authorization deletion in web() would leak credentials with all tests still passing; send an Authorization header here and assert that the site doesn't receive it.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "The watch feed now proxies every path other than /api and /art to https://deadv1z.com, stripping cookies and Authorization, so /play serves visuals from the feed's own origin. I found nothing blocking; two edge cases are untested. I did not run the tests or contact the live site.",
+  "tree": "302bc9f7cf8178e9fe4ffe719a54788712c3e49b",
+  "version": 1
+}
