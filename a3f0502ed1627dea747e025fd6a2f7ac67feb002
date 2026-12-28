@@ -1,0 +1,42 @@
+{
+  "base": "a4fbf1fbd2f389fbb7108dceab5be88496352889",
+  "commit": "138ff3bbd6985373129f105b879e5998e5bfdfd6",
+  "cost_usd": 1.0553564000000002,
+  "findings": [
+    {
+      "file": "internal/command/play.go",
+      "line": 89,
+      "message": "playable returns the first name match without skipping rows with Attribute masterdb.AttributeFolder. If a folder shares the playlist's name (folder House holding playlist House), Entries of the folder is normally empty, so play exits with \"no track to play has a beat grid and cue points\" although the playlist is fine. Skip folders, as library.Counts does.",
+      "severity": "blocking"
+    },
+    {
+      "file": "feed/resolve.go",
+      "line": 433,
+      "message": "When dbAnalysis fails or times out, the error is only traced and Resolve still caches the track in r.tracks. A slow reply, or a pre-NXS2 player that never answers the cue request, leaves that track without cues and waveform until the cache is cleared, even once the drive's export has loaded and could supply them. Fall back to the export's analysis, or don't cache an incomplete result.",
+      "severity": "advice"
+    },
+    {
+      "file": "feed/resolve.go",
+      "line": 444,
+      "message": "Waveforms now share the 256-entry Art store with covers, so it holds only about 128 tracks with distinct covers, while Resolver caches 1024 tracks with their hashes. When `l1nk play` loops a larger library, or a DJ reloads an older track, the cached Track points at evicted hashes and /art and /waveform return 404. Give waveforms their own store or raise the limit to match the track cache.",
+      "severity": "advice"
+    },
+    {
+      "file": "feed/player.go",
+      "line": 91,
+      "message": "Any load error from one track ends Run and so the whole `l1nk play` process. dbAnalysis closes the connection after 2 seconds, so a single slow read (such as a drive spinning up) stops a feed meant to loop unattended. Trace the error and skip the track, and fail only when no track in a pass could be played.",
+      "severity": "advice"
+    },
+    {
+      "file": "internal/command/play.go",
+      "line": 75,
+      "message": "Nothing tests the new command: playlist selection (case, unknown name, folders), the exported-drive branch, the refusal of a rekordbox collection, and the rehearse wiring and shutdown are all uncovered. TestUsage, TestScope and TestWatch already have the fixtures to extend.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Adds cue points, waveforms and track position to the feed, and an `l1nk play` command that plays a library into the feed without players. The feed core looks sound, but `-playlist` can pick a folder instead of the playlist, and some analysis and cover caching loses data for the session.",
+  "tree": "a3f0502ed1627dea747e025fd6a2f7ac67feb002",
+  "version": 1
+}
