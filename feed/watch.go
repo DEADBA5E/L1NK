@@ -12,6 +12,7 @@ import (
 	"time"
 
 	l1nk "github.com/DEADBA5E/L1NK"
+	"github.com/DEADBA5E/L1NK/internal/nic"
 	"github.com/cockroachdb/errors"
 )
 
@@ -142,9 +143,9 @@ func (w *Watcher) Run(ctx context.Context) error {
 
 func (w *Watcher) ifaces() []net.Interface {
 	if w.Interface == "" {
-		return nil
+		return nic.Multicast()
 	}
-	iface, err := net.InterfaceByName(w.Interface)
+	iface, err := nic.ByName(w.Interface)
 	if err != nil {
 		w.trace("feed: " + err.Error())
 		return nil

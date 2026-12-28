@@ -7,6 +7,8 @@ import (
 	"strconv"
 
 	"github.com/cockroachdb/errors"
+
+	"github.com/DEADBA5E/L1NK/internal/nic"
 )
 
 // ! hearPlayer waits for a player or mixer to announce itself and returns this computer's interface and address on its network.
@@ -48,7 +50,7 @@ func waitForPlayer(ctx context.Context, conn *net.UDPConn, find func(netip.Addr)
 }
 
 func interfaceTo(player netip.Addr) (string, netip.Addr) {
-	ifaces, err := net.Interfaces()
+	ifaces, err := nic.All()
 	if err != nil {
 		return "", netip.Addr{}
 	}
@@ -56,7 +58,7 @@ func interfaceTo(player netip.Addr) (string, netip.Addr) {
 		if i.Flags&net.FlagUp == 0 || len(i.HardwareAddr) != 6 {
 			continue
 		}
-		addrs, err := i.Addrs()
+		addrs, err := nic.Addrs(i)
 		if err != nil {
 			continue
 		}
