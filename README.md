@@ -27,7 +27,7 @@ Make a `.cdb` library with [deadbea7](https://github.com/DEADBA5E/BEA7): `deadbe
 1. **Say hello.** L1NK announces itself on the network the way a CDJ does. The players then list it as a LINK source, or as WLAN when two computers are on LINK already.
 2. **Browse.** When a DJ opens it, the player asks L1NK for playlists, tracks and covers. L1NK looks them up in your library, which it only reads.
 3. **Load.** The player asks for the track's beat grid, cues and waveforms, then reads the audio file over the network a piece at a time.
-4. **Watch.** Players keep reporting their track, tempo and play state. With `-watch`, L1NK turns that into JSON and live events that a web page can use.
+4. **Watch.** Players keep reporting their track, tempo and play state. With `-watch`, L1NK turns that into JSON and live events that a web page can use. Open http://localhost:8791/play on the same computer for [V1Z](https://github.com/DEADBA5E/V1Z) visuals that follow the decks.
 
 A playlist you reorder shows its new order when a player next opens it. New tracks and playlists show after a restart. `l1nk serve -h` lists every source and flag.
 

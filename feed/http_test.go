@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -53,6 +54,8 @@ func TestServer(t *testing.T) {
 			{name: "art", test: testServeArt},
 			{name: "upstream-art", test: testUpstreamArt},
 			{name: "art-not-forwarded-twice", test: testArtLoop},
+			{name: "web", test: testWeb},
+			{name: "web-unreachable", test: testWebUnreachable},
 		} {
 			t.Run(tc.name, func(t *testing.T) { tc.test(t) })
 		}
@@ -70,6 +73,71 @@ func TestServer(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) { tc.test(t) })
 		}
 	})
+}
+
+func webFeed(t *testing.T, site string) *httptest.Server {
+	t.Helper()
+	web, err := url.Parse(site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer((&feed.Server{Art: &feed.Art{}, Store: &feed.Store{Name: "studio"}, Web: web}).Handler())
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func testWeb(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "site"})
+		_, _ = io.WriteString(w, r.Host+r.URL.Path+r.Header.Get("Authorization")+r.Header.Get("Cookie"))
+	}))
+	defer site.Close()
+	srv := webFeed(t, site.URL)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/play/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.SetBasicAuth("another", "local-app")
+	req.AddCookie(&http.Cookie{Name: "session", Value: "another-local-app"})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.TrimPrefix(site.URL, "http://") + "/play/"; string(b) != want {
+		t.Errorf("web app answered %q, want %q", b, want)
+	}
+	if got := resp.Cookies(); len(got) != 0 {
+		t.Errorf("web app set cookies for localhost: %v", got)
+	}
+	post, err := http.Post(srv.URL+"/play/", "text/plain", strings.NewReader("private"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer post.Body.Close()
+	if post.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("post answered %d, want 405", post.StatusCode)
+	}
+	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
+		t.Errorf("web app is open to other origins: %q", got)
+	}
+	resp, b = get(t, srv.URL+"/api/decks")
+	if !strings.Contains(string(b), `"studio"`) || resp.Header.Get("Access-Control-Allow-Origin") != "*" {
+		t.Errorf("feed answered %q with %v", b, resp.Header)
+	}
+}
+
+func testWebUnreachable(t *testing.T) {
+	site := httptest.NewServer(http.NotFoundHandler())
+	site.Close()
+	srv := webFeed(t, site.URL)
+	if resp, _ := get(t, srv.URL+"/play/"); resp.StatusCode != http.StatusBadGateway {
+		t.Errorf("status %d, want 502", resp.StatusCode)
+	}
 }
 
 func testDecks(t *testing.T) {

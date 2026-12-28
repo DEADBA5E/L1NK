@@ -221,6 +221,8 @@ github.com/DEADBA5E/L1NK/feed_test
       decks
       events
       upstream-art
+      web
+      web-unreachable
     Follow
       merges-upstream-decks
       reconnects-when-silent

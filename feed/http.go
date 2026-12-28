@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httputil"
 	"net/url"
 	"slices"
 	"strconv"
@@ -31,7 +32,9 @@ type Server struct {
 	Art       *Art
 	Client    *http.Client
 	Store     *Store
+	Trace     func(string)
 	Upstreams func() []string
+	Web       *url.URL
 }
 
 func (s *Server) Handler() http.Handler {
@@ -39,10 +42,38 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET "+APIPath+"/decks", s.decks)
 	mux.HandleFunc("GET "+APIPath+"/events", s.events)
 	mux.HandleFunc("GET /art/{hash}", s.art)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		mux.ServeHTTP(w, r)
 	})
+	if s.Web == nil {
+		return api
+	}
+	root := http.NewServeMux()
+	root.Handle("GET "+APIPath+"/", api)
+	root.Handle("GET /art/", api)
+	root.Handle("GET /", s.web())
+	return root
+}
+
+func (s *Server) web() http.Handler {
+	return &httputil.ReverseProxy{
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if r.Context().Err() == nil && s.Trace != nil {
+				s.Trace("web " + r.URL.Path + ": " + err.Error())
+			}
+			http.Error(w, "can't reach "+s.Web.Host, http.StatusBadGateway)
+		},
+		ModifyResponse: func(r *http.Response) error {
+			r.Header.Del("Set-Cookie")
+			return nil
+		},
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(s.Web)
+			r.Out.Header.Del("Authorization")
+			r.Out.Header.Del("Cookie")
+		},
+	}
 }
 
 func (s *Server) decks(w http.ResponseWriter, _ *http.Request) {
