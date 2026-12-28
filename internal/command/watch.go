@@ -13,6 +13,7 @@ import (
 
 	l1nk "github.com/DEADBA5E/L1NK"
 	"github.com/DEADBA5E/L1NK/feed"
+	"github.com/DEADBA5E/L1NK/internal/nic"
 )
 
 const browseTime = 3 * time.Second
@@ -84,9 +85,9 @@ brings track IDs, on-air and play state, or follow a watcher that did with -upst
 }
 
 func (t tool) list(ctx context.Context, name string) error {
-	var ifaces []net.Interface
+	ifaces := nic.Multicast()
 	if name != "" {
-		i, err := net.InterfaceByName(name)
+		i, err := nic.ByName(name)
 		if err != nil {
 			return err
 		}

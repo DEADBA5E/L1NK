@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cockroachdb/errors"
 	"github.com/grandcat/zeroconf"
 )
 
@@ -37,6 +38,45 @@ func TestMDNS(t *testing.T) {
 				}
 				if got := w.upstreams(); !slices.Equal(got, tc.want) && (len(got) != 0 || len(tc.want) != 0) {
 					t.Fatalf("upstreams %v, want %v", got, tc.want)
+				}
+			})
+		}
+	})
+	t.Run("Advertise", func(t *testing.T) {
+		lan, vpn := []string{"192.168.1.5"}, []string{"100.64.0.5"}
+		for _, tc := range []struct {
+			addrs      [][]string
+			iface      string
+			name       string
+			registered int
+		}{
+			{addrs: [][]string{lan}, iface: "missing0", name: "missing-interface"},
+			{addrs: [][]string{nil, nil, lan}, name: "network-comes-up", registered: 1},
+			{addrs: [][]string{vpn, {vpn[0], lan[0]}}, name: "network-joins-vpn", registered: 2},
+			{addrs: [][]string{lan, nil, lan}, name: "network-returns", registered: 2},
+			{addrs: [][]string{lan}, name: "unchanged", registered: 1},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+				defer cancel()
+				var now []string
+				looks, registered, stopped := 0, 0, 0
+				w := &Watcher{Interface: tc.iface, Store: &Store{Name: "self"}, retry: time.Millisecond}
+				w.addrs = func([]net.Interface) []string {
+					now = slices.Clone(tc.addrs[min(looks, len(tc.addrs)-1)])
+					looks++
+					return now
+				}
+				w.register = func(string, string, int, []net.Interface) (func(), error) {
+					if len(now) == 0 {
+						return nil, errors.New("no network")
+					}
+					registered++
+					return func() { stopped++ }, nil
+				}
+				w.advertise(ctx, DefaultPort)
+				if registered != tc.registered || stopped != registered {
+					t.Fatalf("registered %d stopped %d, want %d of each", registered, stopped, tc.registered)
 				}
 			})
 		}

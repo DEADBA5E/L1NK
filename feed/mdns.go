@@ -10,6 +10,8 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/grandcat/zeroconf"
+
+	"github.com/DEADBA5E/L1NK/internal/nic"
 )
 
 const (
@@ -32,8 +34,12 @@ func TXT(name, version string) []string {
 }
 
 func Advertise(name, version string, port int, ifaces []net.Interface) (func(), error) {
+	ips := addrs(ifaces)
+	if len(ips) == 0 {
+		return nil, errors.New("feed: advertise: no network address yet")
+	}
 	instance := Instance(name, port, ifaces)
-	s, err := zeroconf.RegisterProxy(instance, Service, Domain, port, Host(name, port, ifaces), addrs(ifaces), TXT(name, version), ifaces)
+	s, err := zeroconf.RegisterProxy(instance, Service, Domain, port, Host(name, port, ifaces), ips, TXT(name, version), ifaces)
 	if err != nil {
 		return nil, errors.Wrap(err, "feed: advertise")
 	}
@@ -66,7 +72,7 @@ func Host(name string, port int, ifaces []net.Interface) string {
 
 func hardware(ifaces []net.Interface) string {
 	if len(ifaces) == 0 {
-		ifaces, _ = net.Interfaces()
+		ifaces, _ = nic.All()
 	}
 	for _, i := range ifaces {
 		if i.Flags&net.FlagLoopback == 0 && len(i.HardwareAddr) == 6 {
@@ -78,14 +84,14 @@ func hardware(ifaces []net.Interface) string {
 
 func addrs(ifaces []net.Interface) []string {
 	if len(ifaces) == 0 {
-		ifaces, _ = net.Interfaces()
+		ifaces, _ = nic.All()
 	}
 	var ips []string
 	for _, i := range ifaces {
 		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
 			continue
 		}
-		as, _ := i.Addrs()
+		as, _ := nic.Addrs(i)
 		for _, a := range as {
 			if p, err := netip.ParsePrefix(a.String()); err == nil && !p.Addr().IsLinkLocalUnicast() {
 				ips = append(ips, p.Addr().String())

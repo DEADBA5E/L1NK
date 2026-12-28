@@ -15,6 +15,7 @@ import (
 	"github.com/DEADBA5E/L1NK/cabinet"
 	"github.com/DEADBA5E/L1NK/dbserver"
 	"github.com/DEADBA5E/L1NK/export"
+	"github.com/DEADBA5E/L1NK/internal/nic"
 	"github.com/DEADBA5E/L1NK/library"
 	"github.com/DEADBA5E/L1NK/masterdb"
 	"github.com/DEADBA5E/L1NK/nfs"
@@ -90,14 +91,14 @@ type Link struct {
 }
 
 func InterfaceLink(name string, want netip.Addr) (Link, error) {
-	iface, err := net.InterfaceByName(name)
+	iface, err := nic.ByName(name)
 	if err != nil {
 		return Link{}, errors.Wrap(err, "l1nk: interface")
 	}
 	if len(iface.HardwareAddr) != 6 {
 		return Link{}, errors.Newf("l1nk: %s has no MAC address", name)
 	}
-	addrs, err := iface.Addrs()
+	addrs, err := nic.Addrs(*iface)
 	if err != nil {
 		return Link{}, errors.Wrap(err, "l1nk: interface addresses")
 	}
