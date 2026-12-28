@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	cdb "github.com/DEADBA5E/CDB"
 	"github.com/DEADBA5E/CDB/cdbtest"
@@ -35,8 +36,7 @@ func TestUsage(t *testing.T) {
 			{args: []string{"sync"}, name: "sync-nothing", want: "want PROVIDER:PLAYLIST..."},
 			{args: []string{"sync", "tidal"}, name: "sync-no-playlist", want: `"tidal" is not PROVIDER:PLAYLIST`},
 			{args: []string{"watch", "a"}, name: "watch-argument", want: `unexpected argument "a"`},
-			{args: []string{"watch", "-link"}, name: "watch-link-interface", want: "-link needs -interface"},
-			{args: []string{"watch", "-link", "-interface", "en0", "-number", "19"}, name: "watch-link-number", want: "17, 18 or 41 to 44"},
+			{args: []string{"watch", "-link", "-number", "19"}, name: "watch-link-number", want: "17, 18 or 41 to 44"},
 			{args: []string{"watch", "-link", "-interface", "en0", "-mode", "rekordbox", "-number", "17"}, name: "watch-link-rekordbox-number", want: "-number must be 41 to 44"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -45,6 +45,38 @@ func TestUsage(t *testing.T) {
 					t.Errorf("exit %d, stderr %q, want %q", code, stderr.String(), tc.want)
 				}
 			})
+		}
+	})
+}
+
+func TestWatch(t *testing.T) {
+	t.Run("attached", func(t *testing.T) {
+		in, app := io.Pipe()
+		done := make(chan error, 1)
+		go func() {
+			quiet := tool{err: io.Discard, in: in, out: io.Discard}
+			cmd := quiet.watch()
+			if err := cmd.Flags.Parse([]string{"-addr", "127.0.0.1:0", "-advertise=false", "-attached"}); err != nil {
+				done <- err
+				return
+			}
+			done <- cmd.Run(t.Context(), nil)
+		}()
+		select {
+		case err := <-done:
+			t.Fatalf("stopped before its input closed: %v", err)
+		case <-time.After(100 * time.Millisecond):
+		}
+		if err := app.Close(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("still running after its input closed")
 		}
 	})
 }

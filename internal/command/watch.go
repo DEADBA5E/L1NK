@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"runtime/debug"
 	"strconv"
@@ -18,11 +19,12 @@ const browseTime = 3 * time.Second
 
 func (t tool) watch() cli.Command {
 	fl := cli.NewFlags("watch")
+	attached := fl.Bool("attached", false, "stop when standard input closes, for apps that run l1nk themselves")
 	addr := fl.String("addr", ":"+strconv.Itoa(feed.DefaultPort), "ADDR|address to serve the feed on")
 	advertise := fl.Bool("advertise", true, "advertise the feed over mDNS; -advertise=false turns it off")
 	device := fl.Uint("device", 0, "N|player number to ask for track details as (default: the player's own,\nwhich CDJ-3000s answer)")
 	discovery := fl.String("discovery", "", "ADDR|address to listen for players on with -link, such as the network's\nbroadcast address when rekordbox is running too")
-	iface := fl.String("interface", "", "NAME|network interface for -link, or to find watchers on (default: all of them)")
+	iface := fl.String("interface", "", "NAME|network interface for -link and to find watchers on (default: the one\nthe first player is heard on, and all of them)")
 	link := fl.Bool("link", false, "join the link with no library, so the feed has track IDs, on-air and play state")
 	list := fl.Bool("list", false, "list the watchers found over mDNS and exit")
 	mode := choose(fl, "mode", "cdj", "how to join with -link: cdj, or rekordbox for an OMNIS-DUO", map[string]l1nk.Mode{"cdj": l1nk.ModeCDJ, "rekordbox": l1nk.ModeRekordbox}, "cdj", "rekordbox")
@@ -53,9 +55,6 @@ brings track IDs, on-air and play state, or follow a watcher that did with -upst
 				return cli.UsageError("watch: -device must be at most 255")
 			}
 			if *link {
-				if *iface == "" {
-					return cli.UsageError("watch: -link needs -interface")
-				}
 				if err := checkNumber("watch", mode.value, *number); err != nil {
 					return err
 				}
@@ -67,6 +66,15 @@ brings track IDs, on-air and play state, or follow a watcher that did with -upst
 			w.Addr, w.Advertise, w.Follow, w.Interface, w.Version = *addr, *advertise, follow, *iface, version()
 			if *link {
 				w.Join = &l1nk.Config{DiscoveryAddr: *discovery, Interface: *iface, Mode: mode.value, Name: *name, Number: byte(*number)}
+			}
+			if *attached {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithCancel(ctx)
+				defer cancel()
+				go func() {
+					_, _ = io.Copy(io.Discard, t.in)
+					cancel()
+				}()
 			}
 			return stopped(ctx, w.Run(ctx))
 		},

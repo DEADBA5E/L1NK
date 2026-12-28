@@ -59,6 +59,10 @@ github.com/DEADBA5E/L1NK
       link
       rekordbox
       wlan
+  TestPlayerInterface
+    Reaches
+    Stops
+    WaitsForPlayer
   TestTurn
     KeepAlive
       forgotten
@@ -263,9 +267,10 @@ github.com/DEADBA5E/L1NK/internal/command
       sync-nothing
       two-sources
       watch-argument
-      watch-link-interface
       watch-link-number
       watch-link-rekordbox-number
+  TestWatch
+    attached
 github.com/DEADBA5E/L1NK/internal/emu
   TestScreen
     Find

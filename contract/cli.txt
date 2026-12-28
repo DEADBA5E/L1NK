@@ -72,11 +72,13 @@ brings track IDs, on-air and play state, or follow a watcher that did with -upst
 
   -addr ADDR       address to serve the feed on (default :8791)
   -advertise       advertise the feed over mDNS; -advertise=false turns it off (default true)
+  -attached        stop when standard input closes, for apps that run l1nk themselves
   -device N        player number to ask for track details as (default: the player's own,
                    which CDJ-3000s answer)
   -discovery ADDR  address to listen for players on with -link, such as the network's
                    broadcast address when rekordbox is running too
-  -interface NAME  network interface for -link, or to find watchers on (default: all of them)
+  -interface NAME  network interface for -link and to find watchers on (default: the one
+                   the first player is heard on, and all of them)
   -link            join the link with no library, so the feed has track IDs, on-air and play state
   -list            list the watchers found over mDNS and exit
   -mode NAME       how to join with -link: cdj, or rekordbox for an OMNIS-DUO (default cdj)

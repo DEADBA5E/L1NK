@@ -33,7 +33,7 @@ func TestListen(t *testing.T) {
 			{cfg: Config{Mode: ModeEncrypted}, name: "needs-cabinet", want: "needs a cabinet"},
 			{cfg: Config{Cabinet: "cab"}, name: "cabinet", want: "only used in encrypted mode"},
 			{cfg: Config{Cabinet: "cab", Mode: ModeEncrypted}, name: "encrypted", want: "needs a library to serve"},
-			{cfg: Config{Mode: ModeCDJ}, name: "interface", want: "interface"},
+			{cfg: Config{Interface: "nope0", Mode: ModeCDJ}, name: "interface", want: "interface"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				err := Listen(t.Context(), tc.cfg)

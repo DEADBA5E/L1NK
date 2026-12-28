@@ -12,6 +12,24 @@ func Listen(ctx context.Context, cfg Config) error {
 	if cfg.Trace == nil {
 		cfg.Trace = func(string) {}
 	}
+	if err := cfg.Mode.check(cfg.Cabinet); err != nil {
+		return err
+	}
+	if cfg.Mode == ModeEncrypted {
+		return errors.Newf("l1nk: %s needs a library to serve", cfg.Mode)
+	}
+	if cfg.Interface == "" {
+		cfg.Trace("waiting for a player")
+		name, err := PlayerInterface(ctx, cfg.DiscoveryAddr)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		cfg.Interface = name
+		cfg.Trace("found a player on " + name)
+	}
 	for {
 		err := listen(ctx, cfg)
 		if !errors.Is(err, errNumberTaken) {
@@ -22,12 +40,6 @@ func Listen(ctx context.Context, cfg Config) error {
 }
 
 func listen(ctx context.Context, cfg Config) error {
-	if err := cfg.Mode.check(cfg.Cabinet); err != nil {
-		return err
-	}
-	if cfg.Mode == ModeEncrypted {
-		return errors.Newf("l1nk: %s needs a library to serve", cfg.Mode)
-	}
 	link, err := InterfaceLink(cfg.Interface, cfg.Addr)
 	if err != nil {
 		return err
