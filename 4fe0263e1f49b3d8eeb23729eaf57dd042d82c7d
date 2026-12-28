@@ -1,0 +1,36 @@
+{
+  "base": "11e2349f16a4b56a8f21c5f40309da1ea5db31ca",
+  "commit": "b3bce289171607e73b3968e95f4cd1f9bc0d6e52",
+  "cost_usd": 0.5251995,
+  "findings": [
+    {
+      "file": "feed/http.go",
+      "line": 67,
+      "message": "Location headers pass through unchanged. If the site answers the documented /play with an absolute redirect such as https://deadv1z.com/play/ (common on static hosts), the browser leaves localhost and the page loses its same-origin feed. I could not check what the live site returns. Rewrite Locations that point at s.Web.Host to relative ones.",
+      "severity": "advice"
+    },
+    {
+      "file": "feed/http_test.go",
+      "line": 96,
+      "message": "The tests only request /play/, while the README, CLI help and commit message all tell users to open /play. The documented URL and any redirect from it are untested; add a case where the site redirects /play to /play/ and check the client stays on the feed.",
+      "severity": "advice"
+    },
+    {
+      "file": "e2edee1",
+      "line": 0,
+      "message": "The message says cookies for other apps on localhost are not sent to the site, but only the Cookie header is stripped. Browsers share cookies across ports, so the site's script, running on the localhost origin, can still read non-HttpOnly ones through document.cookie. Narrow the claim to what the proxy does, so users know they are trusting the site's code.",
+      "severity": "advice"
+    },
+    {
+      "file": "b3bce28",
+      "line": 0,
+      "message": "The title says only page requests for /play go to the site, but the `GET /` route forwards every GET or HEAD path outside /api/ and /art/, including mistyped feed URLs and their query strings. Say that all other GET requests go to the site, or limit the proxied paths.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-6",
+  "summary": "Adds a reverse proxy so the feed serves V1Z visuals from https://deadv1z.com at /play, stripping cookies and passwords from proxied requests. The API and art routes keep working; I found no blocking problem, but redirect handling and the privacy claims are worth tightening.",
+  "tree": "4fe0263e1f49b3d8eeb23729eaf57dd042d82c7d",
+  "version": 1
+}

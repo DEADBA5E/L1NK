@@ -1,0 +1,30 @@
+{
+  "base": "f0fa61eb1d8b9a4ad43cd886a788de5c68a97e31",
+  "commit": "697e97127ac3084ecf2962627aaa25a99f217342",
+  "cost_usd": 1.1164432,
+  "findings": [
+    {
+      "file": "find.go",
+      "line": 59,
+      "message": "InterfaceLink with no wanted address returns only the interface's first IPv4 address, so a player on the network of a second address (such as a 169.254 alias beside a LAN address) never matches and watch -link waits forever. The trace wrongly says no interface shares its network, and naming the interface then joins from the wrong address, since watch has no -addr. Check every address and pass the matching one on to listen.",
+      "severity": "blocking"
+    },
+    {
+      "file": "find.go",
+      "line": 44,
+      "message": "PlayerInterface is exported but calls trace without a nil check, so a caller passing nil panics as soon as it hears a player on an unmatched network. Listen, Serve, Announcer and Watcher all accept a nil trace; default it here too.",
+      "severity": "advice"
+    },
+    {
+      "file": "listen.go",
+      "line": 42,
+      "message": "listen and join copy serve()'s link and MAC setup, discovery/announce/media sockets, number picking and observer registration, and Listen repeats Serve's number-taken retry loop. A later fix to joining the link must be made in both places; extract the shared setup and have serve use it.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-opus-5-6 claude-haiku-5-5",
+  "summary": "Adds a listen-only join (l1nk.Listen, watch -link) that finds the interface from the first player heard, adds -attached, and renames nowplaying to feed. The main paths look sound, but interface discovery misses players reachable only through an interface's second address.",
+  "tree": "66d6ab6bb80e5a128de49b6c62524a2c59f48430",
+  "version": 1
+}
