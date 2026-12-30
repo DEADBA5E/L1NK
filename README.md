@@ -41,6 +41,17 @@ Players differ in how L1NK joins them. These are tested on the players' own firm
 | CDJ-3000, firmware 3.22 and 3.30 | `cdj` | 17, 18 and 41 to 44 |
 | OMNIS-DUO, firmware 1.23 and 2.00 | `rekordbox` | 41 to 44 |
 
+## DEADL1NK (Android)
+
+`android/` builds DEADL1NK, the Android version of L1NK's `watch -link`: a phone on the Pro DJ Link network that shows every deck — player number, track title and artist, cover art, tempo, beat, play state and on air — in portrait and landscape, with no keyboard anywhere. It reads the decks with [prodjlink](https://github.com/DEADBA5E/deadsh0w) (the Rust crate, pinned in `android/deadsh0w-commit`), not this repo's Go: no Go runtime on the phone.
+
+```sh
+sh android/build.sh   # target/android/DEADL1NK.apk (arm64)
+sh test.sh            # the gate: Go tests, the Rust deck tests, and the APK
+```
+
+It joins and reads only: nothing is ever sent that controls a deck. L1NK's *serving* features (a library from a folder or a USB drive, a rekordbox export, a `.cdb` library) are not in prodjlink's write half yet; each is a queued job on deadsh0w to add it to the crate.
+
 ## Development
 
 ```sh

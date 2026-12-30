@@ -1,0 +1,38 @@
+[package]
+name = "deadl1nk-android"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "DEADL1NK on Android: every deck on the Pro DJ Link, read in-process by prodjlink."
+
+# Built apart from the repo's Go code (which has no Cargo workspace): run cargo
+# from outside the repo (android/build.sh does) so no vendored-sources config
+# applies, the same way deadsh0w builds its droid.
+[workspace]
+
+[lib]
+name = "deadl1nk"
+crate-type = ["cdylib", "rlib"]
+
+# The one dependency on deadsh0w: its prodjlink crate, pinned to the commit in
+# android/deadsh0w-commit (android/build.sh refuses to build if this drifts).
+[dependencies]
+prodjlink = { git = "https://github.com/DEADBA5E/deadsh0w.git", rev = "731089abbaac99583ee157a39abe979db55ee691" }
+# egui is shared with the desktop screenshot build (crates/shot), so it is a
+# plain dependency, not an android-only one.
+egui = { version = "0.38", default-features = false, features = ["default_fonts", "bytemuck"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6", features = ["native-activity"] }
+anyhow = "1"
+bytemuck = { version = "1", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+ndk = { version = "0.9", features = ["api-level-28"] }
+pollster = "0.4"
+raw-window-handle = "0.6"
+wgpu = "31"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

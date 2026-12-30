@@ -1,0 +1,18 @@
+[package]
+name = "deadl1nk-shot"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Renders the DEADL1NK egui UI (the same ui::draw the phone runs) into PNGs with a CPU rasterizer."
+
+[workspace]
+
+[[bin]]
+name = "shot"
+path = "src/main.rs"
+
+[dependencies]
+deadl1nk = { path = "../android", package = "deadl1nk-android" }
+anyhow = "1"
+egui = { version = "0.38", default-features = false, features = ["default_fonts", "bytemuck"] }
+image = { version = "0.25", default-features = false, features = ["png"] }

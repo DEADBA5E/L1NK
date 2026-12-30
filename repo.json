@@ -1,0 +1,15 @@
+{
+  "name": "l1nk",
+  "about": "serves a music library to CDJs over the network, and shows what every deck is playing",
+  "platforms": [
+    "mac"
+  ],
+  "queue": "default",
+  "host": "studio",
+  "scripts": {
+    "test": "sh test.sh",
+    "merge": "sh test.sh",
+    "check": "sh test.sh",
+    "build": "sh android/build.sh"
+  }
+}
