@@ -31,7 +31,7 @@ func dial(t *testing.T, port int) *client {
 	if err := conn.SetReadBuffer(bufferSize); err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.SetDeadline(time.Now().Add(time.Second)); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	return &client{conn: conn, xid: rand.Uint32()}

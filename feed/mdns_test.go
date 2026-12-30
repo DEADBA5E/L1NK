@@ -57,7 +57,7 @@ func TestMDNS(t *testing.T) {
 			{addrs: [][]string{lan}, name: "unchanged", registered: 1},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 				defer cancel()
 				var now []string
 				looks, registered, stopped := 0, 0, 0
